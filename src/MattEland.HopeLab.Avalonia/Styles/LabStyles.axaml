@@ -6,7 +6,7 @@
          <FluentTheme />
          <lab:LabStyles />
        Classes: TextBlock muted, brand, mark, h1, h2, big, label, error, notice, warn, small; Border card, connect, row,
-       chip, scrim, sheet, header, notice, toast, rail; TextBox mono; Button primary, quiet, small, railItem (+ current). -->
+       chip, scrim, sheet, header, notice, toast, rail (+ compact); TextBox mono; Button primary, quiet, small, railItem (+ current). -->
   <Style Selector="Window">
     <Setter Property="FontFamily" Value="{DynamicResource Lab.Font.Body}" />
     <Setter Property="Background" Value="{DynamicResource Lab.Surface.Canvas}" />
@@ -186,6 +186,50 @@
     <Setter Property="BorderBrush" Value="{DynamicResource Lab.Accent.Primary}" />
     <Setter Property="Background" Value="{DynamicResource Lab.Surface.Elevated}" />
     <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <!-- NavRail's own parts: the brand row, an icon's gap before its label, the rule that stands in for a heading and the
+       initial that stands in for a missing icon (both only when compact). -->
+  <Style Selector="StackPanel.railBrand">
+    <Setter Property="Margin" Value="16,14,16,4" />
+  </Style>
+  <Style Selector="Viewbox.railIcon">
+    <Setter Property="Margin" Value="0,0,10,0" />
+  </Style>
+  <Style Selector="Border.railRule">
+    <Setter Property="IsVisible" Value="False" />
+    <Setter Property="Height" Value="1" />
+    <Setter Property="Margin" Value="14,10,14,6" />
+    <Setter Property="Background" Value="{DynamicResource Lab.Border.Subtle}" />
+  </Style>
+  <Style Selector="TextBlock.railInitial">
+    <Setter Property="IsVisible" Value="False" />
+    <Setter Property="Width" Value="18" />
+    <Setter Property="TextAlignment" Value="Center" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- A compact rail (add compact to Border.rail; NavRail does in a narrow window): icons only, each centred, with the
+       labels in tooltips, a rule in place of each heading, and the mark alone at the top. -->
+  <Style Selector="Border.rail.compact">
+    <Setter Property="Width" Value="60" />
+  </Style>
+  <Style Selector="Border.rail.compact TextBlock.railHeading, Border.rail.compact TextBlock.railLabel, Border.rail.compact TextBlock.railTitle">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Border.rail.compact Border.railRule, Border.rail.compact TextBlock.railInitial">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+  <Style Selector="Border.rail.compact StackPanel.railBrand">
+    <Setter Property="Margin" Value="0,14,0,4" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.rail.compact Button.railItem">
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="Margin" Value="0,0,6,0" />
+  </Style>
+  <Style Selector="Border.rail.compact Viewbox.railIcon">
+    <Setter Property="Margin" Value="0" />
   </Style>
 
   <!-- A notice card in a corner of the window (NoticeHost). The tone classes colour its edge. -->

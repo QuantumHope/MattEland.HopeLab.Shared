@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reactive;
 using ReactiveUI;
 
@@ -23,6 +24,7 @@ public sealed class RailItem : ReactiveObject
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
         Key = key;
         Label = label;
+        Initial = StringInfo.GetNextTextElement(label.Trim()).ToUpperInvariant();
         Icon = string.IsNullOrWhiteSpace(icon) ? null : icon;
         if (Icon is not null && !RailIconConverter.IsValid(Icon))
         {
@@ -34,6 +36,11 @@ public sealed class RailItem : ReactiveObject
     public string Key { get; }
 
     public string Label { get; }
+
+    /// <summary>
+    /// The first letter of the label, capitalised: what a compact rail shows for a place with no icon.
+    /// </summary>
+    public string Initial { get; }
 
     /// <summary>Path data for the place's line icon on a 24 by 24 grid, or null for none.</summary>
     public string? Icon { get; }
