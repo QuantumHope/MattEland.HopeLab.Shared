@@ -512,6 +512,103 @@ public sealed class ConnectFlowTests
     });
 
     [Fact]
+    public Task Change_server_from_an_offline_start_can_go_back_to_it() => Ui.Run(async () =>
+    {
+        var (flow, store, opener) = Make(Home, offline: true);
+        await flow.StartAsync();
+        Assert.True(flow.ShowsOffline);
+        Assert.Null(flow.Session);
+
+        flow.ShowConnect();
+        Assert.True(flow.CanCancel);
+        Assert.Equal("Change server", flow.ConnectTitle);
+
+        // Even after trying a server that wants a sign-in, Cancel goes back to the one that wasn't answering.
+        opener.WantsSignIn(Lab);
+        flow.AddressText = Lab;
+        await Run(flow.ConnectCommand);
+        Assert.True(flow.ShowsSignIn);
+        Assert.Equal(Home, store.ServerAddress);
+        await Run(flow.CancelCommand);
+        Assert.True(flow.ShowsOffline);
+        Assert.Equal(new Uri(Home), flow.Origin);
+
+        opener.Opens(Home);
+        opener.Tried.Clear();
+        await Run(flow.RetryCommand);
+        Assert.Equal(new Uri(Home), Assert.Single(opener.Tried));
+        Assert.True(flow.ShowsMain);
+        Assert.Equal(Home, store.ServerAddress);
+    });
+
+    [Fact]
+    public Task A_new_server_going_offline_during_its_sign_in_cancels_back_to_the_open_one() => Ui.Run(async () =>
+    {
+        var (flow, store, opener) = Make(Home, offline: true);
+        opener.Opens(Home).WantsSignIn(Lab);
+        await flow.StartAsync();
+        var open = flow.Session;
+
+        flow.ShowConnect();
+        flow.AddressText = Lab;
+        await Run(flow.ConnectCommand);
+        flow.WentOffline();
+        Assert.True(flow.ShowsOffline);
+
+        flow.ShowConnect();
+        await Run(flow.CancelCommand);
+        Assert.True(flow.ShowsMain);
+        Assert.Same(open, flow.Session);
+        Assert.Equal(new Uri(Home), flow.Origin);
+        Assert.Equal(Home, store.ServerAddress);
+    });
+
+    [Fact]
+    public Task Every_failed_save_is_reported() => Ui.Run(async () =>
+    {
+        var (flow, store, opener) = Make();
+        opener.Opens(Home).Opens(Lab);
+        store.SaveProblem = "The disk is read-only.";
+        var reports = 0;
+        flow.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(flow.SaveProblem)) reports++; };
+
+        flow.AddressText = Home;
+        await Run(flow.ConnectCommand);
+        flow.ShowConnect();
+        flow.AddressText = Lab;
+        await Run(flow.ConnectCommand);
+        Assert.Equal(2, reports);
+        Assert.Equal("The disk is read-only.", flow.SaveProblem);
+    });
+
+    [Fact]
+    public Task A_first_connect_with_nothing_saved_has_no_cancel() => Ui.Run(async () =>
+    {
+        var (flow, _, _) = Make();
+        await flow.StartAsync();
+        Assert.True(flow.ShowsConnect);
+        Assert.False(flow.CanCancel);
+        await Run(flow.CancelCommand);
+        Assert.True(flow.ShowsConnect);
+    });
+
+    [Fact]
+    public Task An_error_in_the_apps_open_handler_shows_on_the_connect_screen() => Ui.Run(async () =>
+    {
+        var (flow, _, opener) = Make();
+        opener.Opens(Home);
+        flow.Opened += (_, _) => throw new IOException("the data folder is read-only");
+        await flow.StartAsync();
+
+        flow.AddressText = Home;
+        // A button's command hands the error to ThrownExceptions; awaiting Execute here still sees it.
+        await Assert.ThrowsAsync<IOException>(() => Run(flow.ConnectCommand));
+        Assert.True(flow.ShowsConnect);
+        Assert.False(flow.IsChecking);
+        Assert.Contains("the data folder is read-only", flow.ConnectProblem);
+    });
+
+    [Fact]
     public Task Going_offline_while_open_shows_the_offline_screen_and_try_again_reopens() => Ui.Run(async () =>
     {
         var (flow, _, opener) = Make(Home);

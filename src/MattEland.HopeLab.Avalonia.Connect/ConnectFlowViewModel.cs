@@ -196,13 +196,17 @@ public abstract class ConnectFlowViewModel : ViewModelBase
         protected set => this.RaiseAndSetIfChanged(ref _offlineText, value);
     }
 
-    /// <summary>Why the address couldn't be kept for next time, or null; an app shows it on Settings.</summary>
+    /// <summary>
+    /// Why the address couldn't be kept for next time, or null; an app shows it on Settings. Each failed save raises a
+    /// change, even with the same message as the last, so the app can say so again.
+    /// </summary>
     public string? SaveProblem
     {
         get => _saveProblem;
         protected set
         {
-            this.RaiseAndSetIfChanged(ref _saveProblem, value);
+            _saveProblem = value;
+            this.RaisePropertyChanged();
             this.RaisePropertyChanged(nameof(HasSaveProblem));
         }
     }
@@ -244,6 +248,7 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
     private Uri? _sessionOrigin;
     private bool _saveOnOpen;
     private ConnectScreen _cancelTo = ConnectScreen.Main;
+    private Uri? _offlineOrigin;
 
     public ConnectFlow(ConnectOptions options, IServerAddressStore store, IServerOpener<TSession> opener) : base(options)
     {
@@ -256,6 +261,11 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
         RetryCommand = ReactiveCommand.CreateFromTask(RetryAsync, idle);
         CancelCommand = ReactiveCommand.Create(Cancel);
         ChangeServerCommand = ReactiveCommand.Create(ShowConnect);
+
+        // An error past the opener (the app's Opened handler, say) would otherwise end the app through ReactiveUI's
+        // default handler. Say what happened on the connect screen instead; the app can watch these too.
+        ConnectCommand.ThrownExceptions.Subscribe(Failed);
+        RetryCommand.ThrownExceptions.Subscribe(Failed);
     }
 
     /// <summary>Raised when the main screens open, with the session and anything to tell the person on arrival.</summary>
@@ -277,7 +287,11 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
     /// <summary>The server this flow talks to now: the one open, or the one asking for a sign-in.</summary>
     public Uri? Origin => _origin;
 
-    public override bool CanCancel => _session is not null;
+    /// <summary>
+    /// True with a server open, or when Change server came from the offline screen (even one shown at start-up), so
+    /// Cancel goes back to Try again.
+    /// </summary>
+    public override bool CanCancel => _session is not null || _cancelTo == ConnectScreen.Offline;
 
     public override ReactiveCommand<Unit, Unit> ConnectCommand { get; }
     public override ReactiveCommand<Unit, Unit> CancelCommand { get; }
@@ -289,7 +303,7 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
     {
         if (ServerAddress.Parse(_store.ServerAddress, Options.AddressRules) is not { } saved)
         {
-            Screen = ConnectScreen.Connect;
+            ShowFirstConnect();
             return;
         }
 
@@ -309,7 +323,8 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
                     break;
                 default:
                     ConnectProblem = result.Message;
-                    Screen = ConnectScreen.Connect;
+                    if (_session is null) ShowFirstConnect();
+                    else Screen = ConnectScreen.Connect;
                     break;
             }
         }
@@ -329,7 +344,12 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
         if (Screen != ConnectScreen.Connect)
         {
             // Cancel goes back where they came from: the offline screen for a server that stopped answering.
-            _cancelTo = Screen == ConnectScreen.Offline ? ConnectScreen.Offline : ConnectScreen.Main;
+            // When the server not answering is a new one tried from an open session (its sign-in went offline), Cancel
+            // goes back to the open one.
+            var backToOffline = Screen == ConnectScreen.Offline
+                && (_session is null || Equals(_origin, _sessionOrigin));
+            _cancelTo = backToOffline ? ConnectScreen.Offline : ConnectScreen.Main;
+            _offlineOrigin = backToOffline ? _origin : null;
         }
 
         ShowAddress(_store.ServerAddress);
@@ -369,7 +389,8 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
         this.RaisePropertyChanged(nameof(Session));
         this.RaisePropertyChanged(nameof(PendingSignIn));
         this.RaisePropertyChanged(nameof(CanCancel));
-        Screen = _origin is null ? ConnectScreen.Connect : ConnectScreen.SignIn;
+        if (_origin is null) ShowFirstConnect();
+        else Screen = ConnectScreen.SignIn;
     }
 
     private async Task ConnectAsync()
@@ -423,7 +444,8 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
                     break;
                 default:
                     ConnectProblem = result.Message;
-                    Screen = ConnectScreen.Connect;
+                    if (_session is null) ShowFirstConnect();
+                    else Screen = ConnectScreen.Connect;
                     break;
             }
         }
@@ -435,10 +457,10 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
 
     private void Cancel()
     {
-        if (_session is null) return;
+        if (!CanCancel) return;
         // A check still running belongs to the server they just backed out of, so its answer is dropped.
         _attempt?.Cancel();
-        _origin = _sessionOrigin;
+        _origin = _cancelTo == ConnectScreen.Offline ? _offlineOrigin : _sessionOrigin;
         _saveOnOpen = false;
         var pending = _pendingSignIn;
         _pendingSignIn = default;
@@ -500,11 +522,17 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
     {
         _origin = origin;
         this.RaisePropertyChanged(nameof(Origin));
-        // A first server is kept as soon as it answers. When another server is already open, the new address is kept
-        // only once it opens too, so backing out of its sign-in, or a restart in the middle, returns to the one that
-        // works.
+        if (result.Outcome == OpenOutcome.Opened)
+        {
+            _cancelTo = ConnectScreen.Main;
+            _offlineOrigin = null;
+        }
+
+        // A first server is kept as soon as it answers. When there's a server to go back to (one open, or a saved one
+        // that wasn't answering), the new address is kept only once it opens too, so backing out of its sign-in, or a
+        // restart in the middle, returns to that one.
         if (remember) _saveOnOpen = true;
-        if (_saveOnOpen && (result.Outcome == OpenOutcome.Opened || _session is null))
+        if (_saveOnOpen && (result.Outcome == OpenOutcome.Opened || !CanCancel))
         {
             _saveOnOpen = false;
             _store.ServerAddress = origin.ToString();
@@ -535,6 +563,23 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
         this.RaisePropertyChanged(nameof(ConnectTitle));
         Screen = ConnectScreen.Main;
         Opened?.Invoke(result.Session!, result.Message);
+    }
+
+    /// <summary>The connect screen with nothing to go back to: no server open, and not reached from the offline screen.</summary>
+    private void ShowFirstConnect()
+    {
+        _cancelTo = ConnectScreen.Main;
+        _offlineOrigin = null;
+        this.RaisePropertyChanged(nameof(CanCancel));
+        this.RaisePropertyChanged(nameof(ConnectTitle));
+        Screen = ConnectScreen.Connect;
+    }
+
+    private void Failed(Exception e)
+    {
+        if (Screen != ConnectScreen.Connect) ShowConnect();
+        IsChecking = false;
+        ConnectProblem = $"Something went wrong opening {Options.ServerName}: {e.Message}";
     }
 
     private void ShowOffline(Uri origin, string? message)
