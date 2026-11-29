@@ -24,6 +24,10 @@ public sealed class RailItem : ReactiveObject
         Key = key;
         Label = label;
         Icon = string.IsNullOrWhiteSpace(icon) ? null : icon;
+        if (Icon is not null && !RailIconConverter.IsValid(Icon))
+        {
+            throw new ArgumentException($"The icon for '{key}' isn't valid path data.", nameof(icon));
+        }
         OpenCommand = ReactiveCommand.Create(() => OpenRequested?.Invoke(this));
     }
 
@@ -44,6 +48,9 @@ public sealed class RailItem : ReactiveObject
     }
 
     public ReactiveCommand<Unit, Unit> OpenCommand { get; }
+
+    /// <summary>The rail this place belongs to, set once when a rail takes it.</summary>
+    internal RailViewModel? Rail { get; set; }
 
     internal event Action<RailItem>? OpenRequested;
 }

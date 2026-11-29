@@ -12,18 +12,32 @@ public sealed class RailViewModel : ReactiveObject
     private readonly Dictionary<string, RailItem> _byKey = new(StringComparer.Ordinal);
     private RailItem? _current;
 
-    /// <param name="groups">The places, in order. Keys must be unique across the whole rail.</param>
+    /// <param name="groups">
+    /// The places, in order. Keys must be unique across the whole rail, and each place belongs to one rail only. The
+    /// rail keeps its own copy, so changing the list afterwards changes nothing.
+    /// </param>
     /// <param name="current">The key of the place open at first; the first place when left out.</param>
     public RailViewModel(IReadOnlyList<RailGroup> groups, string? current = null)
     {
-        Groups = groups;
-        foreach (var item in groups.SelectMany(g => g.Items))
+        ArgumentNullException.ThrowIfNull(groups);
+        Groups = groups.Select(g => g with { Items = g.Items.ToArray() }).ToArray();
+        foreach (var item in Groups.SelectMany(g => g.Items))
         {
             if (!_byKey.TryAdd(item.Key, item))
             {
                 throw new ArgumentException($"The rail has two places with the key '{item.Key}'.", nameof(groups));
             }
 
+            if (item.Rail is not null)
+            {
+                throw new ArgumentException(
+                    $"'{item.Key}' is already a place in another rail; give each rail places of its own.", nameof(groups));
+            }
+        }
+
+        foreach (var item in _byKey.Values)
+        {
+            item.Rail = this;
             item.OpenRequested += i => Current = i;
         }
 
@@ -42,13 +56,20 @@ public sealed class RailViewModel : ReactiveObject
     /// <summary>Every place, top to bottom as drawn: the top groups, then the foot.</summary>
     public IEnumerable<RailItem> Items => Top.Concat(Foot).SelectMany(g => g.Items);
 
-    /// <summary>The place open. Setting it to a place that isn't in this rail throws.</summary>
+    /// <summary>
+    /// The place open. Setting it to a place that isn't in this rail throws, as does clearing it while the rail has
+    /// places, since one of them is always open.
+    /// </summary>
     public RailItem? Current
     {
         get => _current;
         set
         {
-            if (value is not null && !ReferenceEquals(Find(value.Key), value))
+            if (value is null)
+            {
+                if (_byKey.Count > 0) throw new ArgumentNullException(nameof(value), "One of the rail's places is always open.");
+            }
+            else if (!ReferenceEquals(value.Rail, this))
             {
                 throw new ArgumentException($"'{value.Key}' isn't a place in this rail.", nameof(value));
             }

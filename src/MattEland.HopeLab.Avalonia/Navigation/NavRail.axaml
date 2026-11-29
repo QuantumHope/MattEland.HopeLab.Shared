@@ -15,17 +15,19 @@
             <DataTemplate x:DataType="nav:RailItem">
               <Button x:Name="Place" Classes="railItem" Classes.current="{Binding IsCurrent}"
                       Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding Label}">
-                <StackPanel Orientation="Horizontal" Spacing="10">
+                <DockPanel>
                   <!-- The icon's 24 by 24 grid scaled to 18, so every app's icons line up and share a stroke. -->
-                  <Viewbox Width="18" Height="18" VerticalAlignment="Center" IsVisible="{Binding HasIcon}">
+                  <Viewbox DockPanel.Dock="Left" Width="18" Height="18" Margin="0,0,10,0" VerticalAlignment="Center"
+                           IsVisible="{Binding HasIcon}">
                     <Canvas Width="24" Height="24">
                       <Path Data="{Binding Icon, Converter={x:Static nav:RailIconConverter.Instance}}"
                             Stroke="{Binding #Place.Foreground}" StrokeThickness="2"
                             StrokeLineCap="Round" StrokeJoin="Round" />
                     </Canvas>
                   </Viewbox>
-                  <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
-                </StackPanel>
+                  <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                             ToolTip.Tip="{Binding Label}" />
+                </DockPanel>
               </Button>
             </DataTemplate>
           </ItemsControl.ItemTemplate>

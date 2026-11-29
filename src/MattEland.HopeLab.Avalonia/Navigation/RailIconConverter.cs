@@ -15,6 +15,20 @@ internal sealed class RailIconConverter : IValueConverter
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         value is string data ? Parsed.GetOrAdd(data, Geometry.Parse) : null;
 
+    /// <summary>Whether <paramref name="data"/> parses as path data, so a typo shows when the place is made.</summary>
+    public static bool IsValid(string data)
+    {
+        try
+        {
+            Parsed.GetOrAdd(data, Geometry.Parse);
+            return true;
+        }
+        catch (Exception e) when (e is FormatException or InvalidDataException or ArgumentException or IndexOutOfRangeException)
+        {
+            return false;
+        }
+    }
+
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();
 }

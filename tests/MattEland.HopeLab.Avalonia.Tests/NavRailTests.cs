@@ -112,6 +112,36 @@ public sealed class NavRailTests
     });
 
     [Fact]
+    public void A_place_belongs_to_one_rail_and_the_rail_cant_be_left_with_none_open()
+    {
+        var shared = new RailItem("a", "A");
+        var rail = new RailViewModel([new RailGroup("", [shared])]);
+        Assert.Throws<ArgumentException>(() => new RailViewModel([new RailGroup("", [shared])]));
+        Assert.Throws<ArgumentNullException>(() => rail.Current = null);
+        Assert.Equal("a", rail.CurrentKey);
+    }
+
+    [Fact]
+    public void The_rail_keeps_its_own_copy_of_the_places()
+    {
+        var items = new List<RailItem> { new("a", "A") };
+        var groups = new List<RailGroup> { new("", items) };
+        var rail = new RailViewModel(groups);
+        items.Add(new RailItem("b", "B"));
+        groups.Add(new RailGroup("", [new RailItem("c", "C")]));
+        Assert.Equal(["a"], rail.Items.Select(i => i.Key));
+    }
+
+    [Fact]
+    public async Task A_bad_icon_is_refused_when_the_place_is_made_even_off_the_ui_thread()
+    {
+        var error = Assert.Throws<ArgumentException>(() => new RailItem("notes", "Notes", "M4,6 H20 Q"));
+        Assert.Contains("notes", error.Message);
+        var item = await Task.Run(() => new RailItem("s", "Settings", RailIcons.Settings));
+        Assert.True(item.HasIcon);
+    }
+
+    [Fact]
     public void An_icon_is_optional_and_a_blank_one_is_none()
     {
         Assert.True(new RailItem("s", "Settings", RailIcons.Settings).HasIcon);
