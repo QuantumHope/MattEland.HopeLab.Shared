@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using System.Reactive.Linq;
 using System.Reactive.Threading.Tasks;
 using MattEland.HopeLab.Avalonia.Connect;
@@ -357,5 +358,24 @@ public sealed class ConnectFlowTests
         await Run(flow.RetryCommand);
         Assert.True(flow.ShowsMain);
         Assert.Equal(1, opens);
+    });
+
+    [Fact]
+    public Task Picking_another_server_puts_the_caret_in_the_address_box() => Ui.Run(async () =>
+    {
+        var (flow, _, _) = Make(presets: true);
+        await flow.StartAsync();
+        var view = new MattEland.HopeLab.Avalonia.Connect.Views.ConnectView { DataContext = flow };
+        var window = new global::Avalonia.Controls.Window { Width = 900, Height = 640, Content = view };
+        window.Show();
+        Ui.Pump();
+        var address = view.FindControl<TextBox>("Address")!;
+        Assert.False(address.IsFocused);
+
+        flow.Choice = flow.Choices[^1];
+        Ui.Pump();
+
+        Assert.True(address.IsFocused);
+        window.Close();
     });
 }

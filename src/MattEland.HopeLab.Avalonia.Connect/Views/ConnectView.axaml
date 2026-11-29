@@ -37,7 +37,7 @@
         </StackPanel>
         <StackPanel Spacing="6" IsVisible="{Binding ShowsAddressBox}">
           <TextBlock Classes="label" Text="Server address" />
-          <TextBox Classes="mono" Text="{Binding AddressText}" PlaceholderText="{Binding Example}"
+          <TextBox x:Name="Address" Classes="mono" Text="{Binding AddressText}" PlaceholderText="{Binding Example}"
                    AutomationProperties.Name="Server address" />
         </StackPanel>
         <TextBlock Classes="error" Text="{Binding ConnectProblem}" IsVisible="{Binding HasConnectProblem}" TextWrapping="Wrap" />
