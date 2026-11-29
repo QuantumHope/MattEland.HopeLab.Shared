@@ -101,6 +101,51 @@ public sealed class ThemeServiceTests
         Assert.Equal(ThemeService.ColorOf(dark.CreateResources(), "Lab.Accent.Primary"), palette.Accent);
     });
 
+    [Fact]
+    public Task An_apps_theme_styles_go_in_with_its_theme_and_out_with_the_next() => Ui.Run(() =>
+    {
+        var app = Application.Current!;
+        var night = new global::Avalonia.Styling.Styles();
+        var themes = new ThemeService(app, new ThemeServiceOptions
+        {
+            ExtraThemes = [Brand("brand-night")],
+            StylesFor = theme => theme.Id == "brand-night" ? night : null,
+        });
+        var before = app.Styles.Count;
+
+        themes.Apply("brand-night");
+        Assert.Contains(night, app.Styles);
+        themes.Apply("brand-night");
+        Assert.Single(app.Styles, s => ReferenceEquals(s, night));
+
+        themes.Apply("dark");
+        Assert.DoesNotContain(night, app.Styles);
+        Assert.Equal(before, app.Styles.Count);
+    });
+
+    [Fact]
+    public Task An_app_can_set_Fluents_palette_from_its_own_keys() => Ui.Run(() =>
+    {
+        var app = Application.Current!;
+        ThemeInfo? seen = null;
+        var themes = new ThemeService(app, new ThemeServiceOptions
+        {
+            TintPalette = (theme, resources, palette) =>
+            {
+                seen = theme;
+                palette.ChromeLow = resources.TryGetResource("Lab.Fluent.ChromeLow", null, out var c) && c is Color low ? low : Colors.Red;
+            },
+        });
+
+        var dark = themes.Apply("dark");
+        var palette = app.Styles.OfType<global::Avalonia.Themes.Fluent.FluentTheme>().Single().Palettes[ThemeVariant.Dark];
+        Assert.Same(dark, seen);
+        Assert.True(dark.CreateResources().TryGetResource("Lab.Fluent.ChromeLow", null, out var expected));
+        Assert.Equal((Color)expected!, palette.ChromeLow);
+        // The service's own tint still ran first.
+        Assert.Equal(ThemeService.ColorOf(dark.CreateResources(), "Lab.Accent.Primary"), palette.Accent);
+    });
+
     /// <summary>A key that no theme defines draws nothing and says nothing; catch it here instead.</summary>
     [Fact]
     public Task Every_Lab_key_the_shared_views_use_is_in_every_theme() => Ui.Run(() =>

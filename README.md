@@ -62,7 +62,8 @@ keeps working across updates. Only a copy built by the release workflow (it has 
    never changed), and the install settings (commands on PATH, the data folder, processes to stop, an update command).
 2. **Release from CI**: after the app's own tests, call the shared workflow (see the top of
    [`app-release.yml`](.github/workflows/app-release.yml)). The version is `<major>.<minor>` from the app's
-   `Directory.Build.props` plus the commit count.
+   `Directory.Build.props` plus the commit count. It checks out the app's submodules, so an app that takes this
+   repository as a submodule builds against the commit it pins.
 3. **Update from the app**: reference `MattEland.HopeLab.Updates.ReactiveUI`, create an `AppUpdater` with the app's
    `AppUpdateOptions` (repository, data folder, executable, token variable, setup AppId, and a `StopServices` hook if it
    runs anything beside itself), wrap it in `AppUpdateService`, and give that to an `UpdatesViewModel`. Bind a banner and
@@ -80,7 +81,9 @@ keeps working across updates. Only a copy built by the release workflow (it has 
    no icon shows its initial. Give every place an icon so the compact rail reads well. (New in 0.2: a rail that
    was always full now goes compact in narrow windows; set `CompactBelow="0"` to keep the old look.)
    Give `ThemeServiceOptions.OwnThemesHeading` the app's name when it adds themes of its own, so the gallery heads
-   them with it. A docs tab is a `DocsView` with a `DocsBrowser` pointed at the repo's folder.
+   them with it. An app whose themes bring their own control styles returns them from `StylesFor`, and the service
+   swaps them with the theme; one whose themes pick Fluent's colours themselves sets them in `TintPalette` (the
+   `Lab.Fluent.*` keys every shared theme carries). A docs tab is a `DocsView` with a `DocsBrowser` pointed at the repo's folder.
 
 ## Building
 
