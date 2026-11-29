@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <Description>A repo's Markdown docs as a browsable, themed reader for the HopeLab Avalonia apps: the doc list, ADR front matter, Mermaid diagrams drawn natively, links kept inside the repo, and search. It wears the shared Lab.* theme keys, so it follows whichever theme the app applies.</Description>
+    <PackageTags>$(PackageTags);avalonia;markdown;mermaid;docs</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="LiveMarkdown.Avalonia" />
+    <PackageReference Include="LiveMarkdown.Avalonia.Mermaid" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MattEland.HopeLab.Avalonia.Docs.Tests" />
+  </ItemGroup>
+</Project>

@@ -22,9 +22,10 @@ public enum NoticeTone
 public sealed class Notice : ViewModelBase
 {
     internal Notice(string title, string message, NoticeTone tone, string? detail, string? actionText, Action? action,
-        Action<Notice> dismiss)
+        Action<Notice> dismiss, bool isCode = false)
     {
         Title = title;
+        IsCode = isCode;
         Message = message;
         Detail = detail ?? message;
         Tone = tone;
@@ -48,6 +49,8 @@ public sealed class Notice : ViewModelBase
 
     public NoticeTone Tone { get; }
 
+    /// <summary>Whether the message is a tool's own words (git's error, a build's last line), drawn in the mono face.</summary>
+    public bool IsCode { get; }
 
     public bool IsGood => Tone == NoticeTone.Good;
     public bool IsWarn => Tone == NoticeTone.Warn;
@@ -77,15 +80,22 @@ public sealed class NoticeList : ViewModelBase
 
     public bool HasItems => Items.Count > 0;
 
+    /// <param name="title">What happened: "Couldn't pull main".</param>
+    /// <param name="message">Why, in one line.</param>
+    /// <param name="tone">How it reads at a glance.</param>
+    /// <param name="detail">The whole story, for the tooltip; the message unless set.</param>
+    /// <param name="actionText">The one button's words, or null for none.</param>
+    /// <param name="action">What the button does, after the notice is dismissed.</param>
+    /// <param name="isCode">Whether the message is a tool's own words, drawn in the mono face.</param>
     public Notice Show(string title, string message, NoticeTone tone = NoticeTone.Neutral, string? detail = null,
-        string? actionText = null, Action? action = null)
+        string? actionText = null, Action? action = null, bool isCode = false)
     {
         for (var i = Items.Count - 1; i >= 0; i--)
         {
             if (Items[i].Title == title) Items.RemoveAt(i);
         }
 
-        var notice = new Notice(title, message, tone, detail, actionText, action, Dismiss);
+        var notice = new Notice(title, message, tone, detail, actionText, action, Dismiss, isCode);
         Items.Add(notice);
         while (Items.Count > Math.Max(1, Limit)) Items.RemoveAt(0);
         this.RaisePropertyChanged(nameof(HasItems));
