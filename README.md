@@ -74,7 +74,10 @@ keeps working across updates. Only a copy built by the release workflow (it has 
    For navigation, give a `RailViewModel` the app's places (`RailGroup`s of `RailItem`s, Settings in a group
    `AtFoot`), dock a `<nav:NavRail Mark="…" Title="…" />` left of the content, and show the screen for its `Current`.
    Each `RailItem` can take a line icon as path data on a 24 by 24 grid (open strokes, round ends);
-   `RailIcons.Settings` is the shared one for Settings.
+   `RailIcons.Settings` is the shared one for Settings. In a window narrower than `CompactBelow` (960 by default,
+   0 to keep it full) the rail drops to its icons: labels move into tooltips, headings become rules, and a place with
+   no icon shows its initial. Give every place an icon so the compact rail reads well. (New in 0.2: a rail that
+   was always full now goes compact in narrow windows; set `CompactBelow="0"` to keep the old look.)
 
 ## Building
 

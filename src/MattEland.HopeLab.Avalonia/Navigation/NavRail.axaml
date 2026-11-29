@@ -5,19 +5,27 @@
              x:DataType="nav:RailViewModel">
   <!-- The rail down the left of a window: the app's mark and name, its places (scrolling when there are more than
        fit), and the foot groups held at the bottom. Dock it left with its DataContext a RailViewModel:
-         <nav:NavRail DockPanel.Dock="Left" Mark="◉" Title="CORA" DataContext="{Binding Rail}" /> -->
+         <nav:NavRail DockPanel.Dock="Left" Mark="◉" Title="CORA" DataContext="{Binding Rail}" />
+       In a window narrower than CompactBelow the rail drops to its icons (Border.rail.compact in LabStyles): the
+       labels and headings go, each place's label moves into its tooltip, and a place with no icon shows its initial. -->
   <UserControl.Resources>
     <DataTemplate x:Key="Group" x:DataType="nav:RailGroup">
       <StackPanel>
-        <TextBlock Classes="railHeading" Text="{Binding Label}" IsVisible="{Binding HasLabel}" />
+        <!-- A compact rail draws a rule above every group but the first, in place of the headings. -->
+        <Border Classes="railRule" />
+        <Panel IsVisible="{Binding HasLabel}">
+          <TextBlock Classes="railHeading" Text="{Binding Label}" />
+        </Panel>
         <ItemsControl ItemsSource="{Binding Items}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="nav:RailItem">
               <Button x:Name="Place" Classes="railItem" Classes.current="{Binding IsCurrent}"
-                      Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding Label}">
+                      Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding Label}"
+                      ToolTip.Tip="{Binding Label}"
+                      ToolTip.ServiceEnabled="{Binding $parent[nav:NavRail].IsCompact}">
                 <DockPanel>
                   <!-- The icon's 24 by 24 grid scaled to 18, so every app's icons line up and share a stroke. -->
-                  <Viewbox DockPanel.Dock="Left" Width="18" Height="18" Margin="0,0,10,0" VerticalAlignment="Center"
+                  <Viewbox Classes="railIcon" DockPanel.Dock="Left" Width="18" Height="18" VerticalAlignment="Center"
                            IsVisible="{Binding HasIcon}">
                     <Canvas Width="24" Height="24">
                       <Path Data="{Binding Icon, Converter={x:Static nav:RailIconConverter.Instance}}"
@@ -25,8 +33,14 @@
                             StrokeLineCap="Round" StrokeJoin="Round" />
                     </Canvas>
                   </Viewbox>
-                  <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                             ToolTip.Tip="{Binding Label}" />
+                  <!-- Shown only in a compact rail, for a place with no icon, so it still has something to press. -->
+                  <Panel DockPanel.Dock="Left" IsVisible="{Binding !HasIcon}">
+                    <TextBlock Classes="railInitial" Text="{Binding Initial}" />
+                  </Panel>
+                  <!-- ServiceEnabled is set again here because the button's (off in a full rail) is inherited, and a
+                       label cut short still shows in full on hover. -->
+                  <TextBlock Classes="railLabel" Text="{Binding Label}" VerticalAlignment="Center"
+                             TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Label}" ToolTip.ServiceEnabled="True" />
                 </DockPanel>
               </Button>
             </DataTemplate>
@@ -35,16 +49,16 @@
       </StackPanel>
     </DataTemplate>
   </UserControl.Resources>
-  <Border Classes="rail">
+  <Border x:Name="RailBorder" Classes="rail">
     <DockPanel>
-      <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="16,14,16,4">
+      <StackPanel x:Name="BrandRow" Classes="railBrand" DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8">
         <TextBlock x:Name="MarkText" Classes="mark" FontSize="18" IsVisible="False" />
-        <TextBlock x:Name="TitleText" Classes="brand" FontSize="18" />
+        <TextBlock x:Name="TitleText" Classes="brand railTitle" FontSize="18" />
       </StackPanel>
       <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding Foot}" ItemTemplate="{StaticResource Group}"
                     Margin="0,0,0,12" />
       <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-        <ItemsControl ItemsSource="{Binding Top}" ItemTemplate="{StaticResource Group}" />
+        <ItemsControl Classes="railTop" ItemsSource="{Binding Top}" ItemTemplate="{StaticResource Group}" />
       </ScrollViewer>
     </DockPanel>
   </Border>
