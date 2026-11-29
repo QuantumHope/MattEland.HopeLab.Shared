@@ -5,11 +5,13 @@ Shared .NET libraries and release tooling for the HopeLab desktop apps ([OneRing
 
 | Package (nuget.org) | What it is |
 |---|---|
-| `MattEland.HopeLab.Common` | `Result<T>` and `Unit`, a clock abstraction (`IClock`), atomic file writes |
+| `MattEland.HopeLab.Common` | `Result<T>` and `Unit`, a clock abstraction (`IClock`), atomic file writes, an app's settings file (`SettingsFile`, one JSON object merged key by key), and parsing a typed server address (`ServerAddress`) |
 | `MattEland.HopeLab.Git` | The git CLI wrapper: porcelain v2 status, worktrees, merge preview, commit graph layout, fetch/pull/rebase, per-repo write lock |
 | `MattEland.HopeLab.Updates` | Updates from GitHub releases: `latest.json`, version checks, GitHub tokens for private repos, verified downloads, in-place file swap with rollback, Debian-package installs (`AppUpdater`, `AppUpdateService`) |
 | `MattEland.HopeLab.Updates.ReactiveUI` | `UpdatesViewModel`: the check timer, banner, tray text, Settings status and token handling every app shows the same way |
 | `MattEland.HopeLab.Themes` | The shared themes for Avalonia: one resource dictionary per theme (`Lab.*` keys), `ThemeCatalog`, the faces they use, and the same themes as CSS under `css/` for web clients. Generated from [`tokens/`](tokens/README.md) |
+| `MattEland.HopeLab.Avalonia` | The UI the Avalonia apps share: `ThemeService` (applies a shared theme, tints Fluent, takes an app's own themes and keys), the base `LabStyles`, `ViewModelBase` and a registration-based `ViewLocator`, notices (`NoticeList`, `NoticeHost`), and a Settings page with a theme section that apps add their own sections to. No Avalonia.Desktop, so it runs on Android |
+| `MattEland.HopeLab.Avalonia.Connect` | The connect flow for apps that talk to a server: start-up check of the saved address, a connect screen with the app's presets, a hand-over to the app's own sign-in, and an offline screen with Try again. The app supplies an `IServerOpener` |
 | `MattEland.HopeLab.Themes.Tokens` | The theme token model: the contract, theme files, contrast and ΔE maths, and the CSS and Avalonia generators |
 
 All target .NET 10. `Common`, `Git`, `Updates` and both theme packages are NativeAOT-compatible. Versions are `0.1.<commits on main>`:
@@ -64,6 +66,11 @@ keeps working across updates. Only a copy built by the release workflow (it has 
    `AppUpdateOptions` (repository, data folder, executable, token variable, setup AppId, and a `StopServices` hook if it
    runs anything beside itself), wrap it in `AppUpdateService`, and give that to an `UpdatesViewModel`. Bind a banner and
    a Settings card to it in the app's own theme, and on `RestartRequested` start the new executable and exit.
+4. **Share the UI** (Avalonia apps): add `<FluentTheme />` then `<lab:LabStyles />` to `App.axaml`, make one
+   `ThemeService` for the application and `Apply` the saved preference at start-up, and add
+   `new ViewLocator().UseSharedViews()` (plus `.UseConnectViews()`) to `DataTemplates`, registering the app's own views
+   on the same locator. An app with a server implements `IServerOpener<TSession>` and `IServerAddressStore` and puts a
+   `ConnectFlow<TSession>` behind its window; its presets (server addresses) come from its own config, never from here.
 
 ## Building
 

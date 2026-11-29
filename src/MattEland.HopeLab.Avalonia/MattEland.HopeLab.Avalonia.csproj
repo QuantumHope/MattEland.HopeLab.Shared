@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <Description>The UI pieces the HopeLab Avalonia apps share: applying a shared theme (with an app's own themes and keys beside it), the base Lab styles, a view model base and view locator, notices, and a Settings page that apps add their own sections to. No Avalonia.Desktop, so it works on Android too.</Description>
+    <PackageTags>$(PackageTags);avalonia;themes;reactiveui</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MattEland.HopeLab.Common\MattEland.HopeLab.Common.csproj" />
+    <ProjectReference Include="..\MattEland.HopeLab.Themes\MattEland.HopeLab.Themes.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="ReactiveUI" />
+    <PackageReference Include="System.Reactive" />
+  </ItemGroup>
+</Project>

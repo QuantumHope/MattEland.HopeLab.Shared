@@ -6,6 +6,8 @@
     <Project Path="src/MattEland.HopeLab.Updates.ReactiveUI/MattEland.HopeLab.Updates.ReactiveUI.csproj" />
     <Project Path="src/MattEland.HopeLab.Themes.Tokens/MattEland.HopeLab.Themes.Tokens.csproj" />
     <Project Path="src/MattEland.HopeLab.Themes/MattEland.HopeLab.Themes.csproj" />
+    <Project Path="src/MattEland.HopeLab.Avalonia/MattEland.HopeLab.Avalonia.csproj" />
+    <Project Path="src/MattEland.HopeLab.Avalonia.Connect/MattEland.HopeLab.Avalonia.Connect.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/ThemeTokens/ThemeTokens.csproj" />
@@ -13,5 +15,6 @@
   <Folder Name="/tests/">
     <Project Path="tests/MattEland.HopeLab.Tests/MattEland.HopeLab.Tests.csproj" />
     <Project Path="tests/MattEland.HopeLab.Themes.Tests/MattEland.HopeLab.Themes.Tests.csproj" />
+    <Project Path="tests/MattEland.HopeLab.Avalonia.Tests/MattEland.HopeLab.Avalonia.Tests.csproj" />
   </Folder>
 </Solution>

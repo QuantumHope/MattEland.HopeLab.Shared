@@ -24,6 +24,10 @@ dotnet run --project tools/ThemeTokens -- generate   # after editing tokens/
   app, old and new: add fields, never rename or remove them.
 - **AOT.** `Common`, `Git` and `Updates` stay `IsAotCompatible` (source-generated JSON, no reflection): OneRing's
   `ring` CLI is NativeAOT.
+- **No server addresses, keys or app names in the UI packages.** This repository is public: presets, host names and
+  brand themes come in through `ConnectOptions`, `ThemeServiceOptions` and the app's own view registrations.
+- **The UI packages stay off Avalonia.Desktop**, so PainLens's Android head can use them. Shared views use only Lab.*
+  keys that every theme defines (a test checks).
 - **ReactiveUI version** in `Directory.Packages.props` matches the apps', so one copy loads.
 - **The installers are public and run from a pipe.** They must work as `irm … | iex` / `curl … | bash` with no other
   files, on Windows PowerShell 5.1 and PowerShell 7, and never print a token. Placeholders `__HOPELAB_REPO__`,

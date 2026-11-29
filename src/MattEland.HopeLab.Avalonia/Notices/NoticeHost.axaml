@@ -1,0 +1,32 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:n="using:MattEland.HopeLab.Avalonia.Notices"
+             x:Class="MattEland.HopeLab.Avalonia.Notices.NoticeHost"
+             x:DataType="n:NoticeList"
+             HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="16">
+  <!-- Put this over the window's content, last in a Panel, with its DataContext a NoticeList. -->
+  <ItemsControl ItemsSource="{Binding Items}" IsVisible="{Binding HasItems}">
+    <ItemsControl.ItemsPanel>
+      <ItemsPanelTemplate>
+        <StackPanel Spacing="8" />
+      </ItemsPanelTemplate>
+    </ItemsControl.ItemsPanel>
+    <ItemsControl.ItemTemplate>
+      <DataTemplate x:DataType="n:Notice">
+        <Border Classes="toast" Classes.good="{Binding IsGood}" Classes.warn="{Binding IsWarn}"
+                Classes.bad="{Binding IsBad}" Classes.accent="{Binding IsAccent}"
+                ToolTip.Tip="{Binding Detail}">
+          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
+            <TextBlock Classes="label" Text="{Binding Title}" TextWrapping="Wrap" />
+            <Button Grid.Column="1" Classes="quiet small" Content="✕" Command="{Binding DismissCommand}"
+                    ToolTip.Tip="Dismiss" VerticalAlignment="Top" Margin="8,-4,-8,0" />
+            <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="muted small" Text="{Binding Message}" TextWrapping="Wrap"
+                       MaxLines="3" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+            <Button Grid.Row="2" Grid.ColumnSpan="2" Classes="small" HorizontalAlignment="Left" Margin="0,8,0,0"
+                    Content="{Binding ActionText}" Command="{Binding ActionCommand}" IsVisible="{Binding HasAction}" />
+          </Grid>
+        </Border>
+      </DataTemplate>
+    </ItemsControl.ItemTemplate>
+  </ItemsControl>
+</UserControl>
