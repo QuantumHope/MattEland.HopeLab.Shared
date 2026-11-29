@@ -2,19 +2,97 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:s="using:MattEland.HopeLab.Avalonia.Settings"
              x:Class="MattEland.HopeLab.Avalonia.Settings.ThemeSettingsView"
-             x:DataType="s:ThemeSettingsViewModel">
-  <StackPanel Spacing="8">
-    <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected}" MinWidth="280"
-              AutomationProperties.Name="Theme">
-      <ComboBox.ItemTemplate>
-        <DataTemplate x:DataType="s:ThemeChoice">
-          <StackPanel>
-            <TextBlock Text="{Binding Name}" />
-            <TextBlock Classes="muted small" Text="{Binding Description}" />
+             x:DataType="s:ThemeSettingsViewModel"
+             x:Name="Root">
+  <!-- The gallery, after CORA's, OneRing's and the Bench's pickers: one tile per theme, grouped, each drawn in its own
+       colours; the picked one is ringed and ticked. The styles live here so the gallery looks the same in an app that
+       doesn't use LabStyles. -->
+  <UserControl.Styles>
+    <Style Selector="TextBlock.galleryHeading">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="LetterSpacing" Value="1" />
+      <Setter Property="Foreground" Value="{DynamicResource Lab.Text.Secondary}" />
+    </Style>
+    <Style Selector="RadioButton.themeTile">
+      <Setter Property="Width" Value="300" />
+      <Setter Property="Margin" Value="0,0,10,10" />
+      <Setter Property="Padding" Value="8" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Top" />
+      <Setter Property="Background" Value="{DynamicResource Lab.Surface.Elevated}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Lab.Border.Subtle}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="RadioButton.themeTile /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{Binding $parent[RadioButton].Background}" />
+      <Setter Property="BorderBrush" Value="{Binding $parent[RadioButton].BorderBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource Lab.Text.Primary}" />
+    </Style>
+    <Style Selector="RadioButton.themeTile:pointerover">
+      <Setter Property="Background" Value="{DynamicResource Lab.Wash.Hover}" />
+    </Style>
+    <Style Selector="RadioButton.themeTile:checked">
+      <Setter Property="BorderBrush" Value="{DynamicResource Lab.Accent.Primary}" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="Background" Value="{DynamicResource Lab.Wash.Selected}" />
+    </Style>
+    <Style Selector="RadioButton.themeTile TextBlock.tileName">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource Lab.Text.Primary}" />
+    </Style>
+    <Style Selector="RadioButton.themeTile TextBlock.tileText">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource Lab.Text.Secondary}" />
+    </Style>
+  </UserControl.Styles>
+
+  <StackPanel Spacing="4">
+    <ItemsControl ItemsSource="{Binding Groups}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="s:ThemeGroup">
+          <StackPanel Spacing="6" Margin="0,4,0,4">
+            <TextBlock Classes="galleryHeading" Text="{Binding Heading}" />
+            <ItemsControl ItemsSource="{Binding Choices}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="s:ThemeChoice">
+                  <!-- A radio button in one group, so assistive technology announces which theme is picked; drawn
+                       with the toggle-button look rather than a radio circle. -->
+                  <RadioButton Classes="themeTile" GroupName="{Binding #Root.GroupName}"
+                               Theme="{StaticResource {x:Type ToggleButton}}"
+                               IsChecked="{Binding IsCurrent, Mode=OneWay}"
+                               Command="{Binding #Root.((s:ThemeSettingsViewModel)DataContext).ChooseCommand}"
+                               CommandParameter="{Binding}"
+                               ToolTip.Tip="{Binding Description}"
+                               AutomationProperties.Name="{Binding Name}">
+                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,*">
+                      <s:ThemeThumbnail Grid.RowSpan="2" Preview="{Binding Preview}" Second="{Binding Second}"
+                                        Width="104" Height="64" />
+                      <DockPanel Grid.Column="1" Margin="10,1,0,0">
+                        <TextBlock DockPanel.Dock="Right" Text="✓" FontWeight="Bold"
+                                   Foreground="{DynamicResource Lab.Accent.Primary}" IsVisible="{Binding IsCurrent}" />
+                        <TextBlock Classes="tileName" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                      </DockPanel>
+                      <TextBlock Grid.Row="1" Grid.Column="1" Margin="10,2,0,0" Classes="tileText"
+                                 Text="{Binding Description}" TextWrapping="Wrap" MaxLines="3"
+                                 TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                  </RadioButton>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
           </StackPanel>
         </DataTemplate>
-      </ComboBox.ItemTemplate>
-    </ComboBox>
-    <TextBlock Classes="error" Text="{Binding SaveProblem}" IsVisible="{Binding HasSaveProblem}" TextWrapping="Wrap" />
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <TextBlock Classes="error" Text="{Binding SaveProblem}" IsVisible="{Binding HasSaveProblem}" TextWrapping="Wrap"
+               Foreground="{DynamicResource Lab.Accent.Error}" />
   </StackPanel>
 </UserControl>

@@ -6,7 +6,7 @@
          <FluentTheme />
          <lab:LabStyles />
        Classes: TextBlock muted, brand, mark, h1, h2, big, label, error, notice, warn, small; Border card, connect, row,
-       chip, scrim, sheet, header, notice, toast, rail; TextBox mono; Button primary, quiet, small, railItem (+ current). -->
+       chip, scrim, sheet, header, notice, rail (NoticeHost styles its own toasts); TextBox mono; Button primary, quiet, small, railItem (+ current). -->
   <Style Selector="Window">
     <Setter Property="FontFamily" Value="{DynamicResource Lab.Font.Body}" />
     <Setter Property="Background" Value="{DynamicResource Lab.Surface.Canvas}" />
@@ -188,24 +188,4 @@
   </Style>
 
   <!-- A notice card in a corner of the window (NoticeHost). The tone classes colour its edge. -->
-  <Style Selector="Border.toast">
-    <Setter Property="Background" Value="{DynamicResource Lab.Surface.Elevated}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource Lab.Border.Input}" />
-    <Setter Property="BorderThickness" Value="4,1,1,1" />
-    <Setter Property="CornerRadius" Value="8" />
-    <Setter Property="Padding" Value="14,10" />
-    <Setter Property="MaxWidth" Value="420" />
-  </Style>
-  <Style Selector="Border.toast.good">
-    <Setter Property="BorderBrush" Value="{DynamicResource Lab.Accent.Success}" />
-  </Style>
-  <Style Selector="Border.toast.warn">
-    <Setter Property="BorderBrush" Value="{DynamicResource Lab.Accent.Warning}" />
-  </Style>
-  <Style Selector="Border.toast.bad">
-    <Setter Property="BorderBrush" Value="{DynamicResource Lab.Accent.Error}" />
-  </Style>
-  <Style Selector="Border.toast.accent">
-    <Setter Property="BorderBrush" Value="{DynamicResource Lab.Accent.Primary}" />
-  </Style>
 </Styles>

@@ -68,6 +68,74 @@ public sealed class CoreViewModelTests
     });
 
     [Fact]
+    public Task The_gallery_groups_the_device_then_the_apps_own_then_dark_and_light_by_name() => Ui.Run(() =>
+    {
+        var own = new MattEland.HopeLab.Themes.ThemeInfo("bench", "Bench", "The lab page's palette", "", false, false, "hammer", null,
+            () => MattEland.HopeLab.Themes.ThemeCatalog.FindOrDefault("dark").CreateResources());
+        var themes = new ThemeService(Application.Current!, new ThemeServiceOptions { ExtraThemes = [own], OwnThemesHeading = "Bench" });
+        var section = new ThemeSettingsViewModel(themes, "bench", _ => null);
+
+        Assert.Equal(["This device", "Bench", "Dark themes", "Light themes"], section.Groups.Select(g => g.Heading));
+        var device = Assert.Single(section.Groups[0].Choices);
+        Assert.True(device.IsSystem);
+        Assert.Equal("light", device.Preview.Id);
+        Assert.Equal("dark", device.Second!.Id);
+        Assert.Equal(["bench"], section.Groups[1].Choices.Select(c => c.Id));
+        foreach (var group in section.Groups.Skip(2))
+        {
+            var names = group.Choices.Select(c => c.Name).ToList();
+            Assert.Equal(names.Order(StringComparer.CurrentCultureIgnoreCase), names);
+        }
+
+        Assert.All(section.Groups[2].Choices, c => Assert.False(c.Theme!.IsLight));
+        Assert.All(section.Groups[3].Choices, c => Assert.True(c.Theme!.IsLight));
+        Assert.Equal(section.Groups.Sum(g => g.Choices.Count), section.Choices.Count);
+        Assert.Equal(themes.All.Count + 1, section.Choices.Count);
+        Assert.Equal(["bench"], section.Choices.Where(c => c.IsCurrent).Select(c => c.Id));
+    });
+
+    [Fact]
+    public Task Picking_a_tile_moves_the_tick_and_picking_it_again_keeps_it() => Ui.Run(async () =>
+    {
+        var themes = new ThemeService(Application.Current!);
+        var saved = new List<string?>();
+        var section = new ThemeSettingsViewModel(themes, "dark", p =>
+        {
+            saved.Add(p);
+            return null;
+        });
+        var light = section.Choices.First(c => c.Id == "light");
+
+        await section.ChooseCommand.Execute(light);
+        Assert.Equal("light", themes.Current!.Id);
+        Assert.Equal(["light"], section.Choices.Where(c => c.IsCurrent).Select(c => c.Id));
+        Assert.Equal(light.Name, section.CurrentName);
+
+        // Picking the tile already picked changes nothing and saves nothing.
+        await section.ChooseCommand.Execute(light);
+        Assert.True(light.IsCurrent);
+        Assert.Equal(["light"], saved);
+    });
+
+    [Fact]
+    public Task Without_system_the_gallery_starts_on_the_fallback_and_has_no_device_tile() => Ui.Run(() =>
+    {
+        var themes = new ThemeService(Application.Current!, new ThemeServiceOptions { OffersSystem = false, FallbackThemeId = "dark" });
+        var section = new ThemeSettingsViewModel(themes, "retired-theme", _ => null);
+        Assert.DoesNotContain(section.Choices, c => c.IsSystem);
+        Assert.Equal(["Dark themes", "Light themes"], section.Groups.Select(g => g.Heading));
+        Assert.Equal("dark", section.Selected.Id);
+    });
+
+    [Fact]
+    public Task A_code_notice_says_so() => Ui.Run(() =>
+    {
+        var notices = new NoticeList();
+        Assert.True(notices.Show("Couldn't pull", "fatal: Not possible to fast-forward", NoticeTone.Bad, isCode: true).IsCode);
+        Assert.False(notices.Show("Saved", "Kept for next time.").IsCode);
+    });
+
+    [Fact]
     public Task The_locator_builds_the_shared_views_and_the_latest_registration_wins() => Ui.Run(() =>
     {
         var views = new ViewLocator().UseSharedViews().UseConnectViews();
@@ -94,7 +162,7 @@ public sealed class CoreViewModelTests
         themes.Apply(themeId);
         var notices = new NoticeList();
         notices.Show("Saved", "Your settings are kept for next time.", NoticeTone.Good);
-        notices.Show("Couldn't pull main", "Your branch has changes the server doesn't.", NoticeTone.Bad, actionText: "Show output");
+        notices.Show("Couldn't pull main", "fatal: Not possible to fast-forward, aborting.", NoticeTone.Bad, actionText: "Show output", isCode: true);
         var flow = new ConnectFlow<FakeSession>(new ConnectOptions
         {
             ServerName = "Demo",

@@ -37,6 +37,9 @@ public sealed class ThemeServiceOptions
     /// uses), so app styles can use <c>DynamicResource</c> on them like any Lab key.
     /// </summary>
     public Action<ThemeInfo, ResourceDictionary>? AddResources { get; init; }
+
+    /// <summary>The heading over the app's own themes in the theme gallery ("Bench", say). "App themes" unless set.</summary>
+    public string OwnThemesHeading { get; init; } = "App themes";
 }
 
 /// <summary>
@@ -72,6 +75,12 @@ public sealed class ThemeService
 
     /// <summary>Whether the app offers "system".</summary>
     public bool OffersSystem => _options.OffersSystem;
+
+    /// <summary>The heading over the app's own themes in the gallery.</summary>
+    public string OwnThemesHeading => _options.OwnThemesHeading;
+
+    /// <summary>Whether a theme is one of the app's own, not from the shared catalogue (a redressed shared one is shared).</summary>
+    public bool IsOwn(ThemeInfo theme) => ThemeCatalog.Find(theme.Id) is null && _options.ExtraThemes.Any(t => t.Id == theme.Id);
 
     /// <summary>The theme on screen now, or null before the first <see cref="Apply"/>.</summary>
     public ThemeInfo? Current { get; private set; }

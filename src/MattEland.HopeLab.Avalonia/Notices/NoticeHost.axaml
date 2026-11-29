@@ -4,7 +4,56 @@
              x:Class="MattEland.HopeLab.Avalonia.Notices.NoticeHost"
              x:DataType="n:NoticeList"
              HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="16">
-  <!-- Put this over the window's content, last in a Panel, with its DataContext a NoticeList. -->
+  <!-- Put this over the window's content, last in a Panel, with its DataContext a NoticeList. Its styles live here, so
+       the cards look the same in an app that doesn't use LabStyles (the Bench). -->
+  <UserControl.Styles>
+    <Style Selector="Border.toast">
+      <Setter Property="Width" Value="380" />
+      <Setter Property="Background" Value="{DynamicResource Lab.Surface.Elevated}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Lab.Border.Input}" />
+      <Setter Property="BorderThickness" Value="4,1,1,1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="14,12" />
+      <Setter Property="BoxShadow" Value="0 6 18 0 #50000000" />
+    </Style>
+    <Style Selector="Border.toast.good">
+      <Setter Property="BorderBrush" Value="{DynamicResource Lab.Accent.Success}" />
+    </Style>
+    <Style Selector="Border.toast.warn">
+      <Setter Property="BorderBrush" Value="{DynamicResource Lab.Accent.Warning}" />
+    </Style>
+    <Style Selector="Border.toast.bad">
+      <Setter Property="BorderBrush" Value="{DynamicResource Lab.Accent.Error}" />
+    </Style>
+    <Style Selector="Border.toast.accent">
+      <Setter Property="BorderBrush" Value="{DynamicResource Lab.Accent.Primary}" />
+    </Style>
+    <Style Selector="Border.toast TextBlock.toastTitle">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Foreground" Value="{DynamicResource Lab.Text.Primary}" />
+    </Style>
+    <Style Selector="Border.toast TextBlock.toastMessage">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource Lab.Text.Secondary}" />
+    </Style>
+    <Style Selector="Border.toast TextBlock.toastMessage.code">
+      <Setter Property="FontFamily" Value="{DynamicResource Lab.Font.Mono}" />
+    </Style>
+    <Style Selector="Border.toast Button.toastDismiss">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="6,2" />
+      <Setter Property="Foreground" Value="{DynamicResource Lab.Text.Secondary}" />
+    </Style>
+    <Style Selector="Border.toast Button.toastAction">
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="12,4" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+  </UserControl.Styles>
+
   <ItemsControl ItemsSource="{Binding Items}" IsVisible="{Binding HasItems}">
     <ItemsControl.ItemsPanel>
       <ItemsPanelTemplate>
@@ -14,15 +63,15 @@
     <ItemsControl.ItemTemplate>
       <DataTemplate x:DataType="n:Notice">
         <Border Classes="toast" Classes.good="{Binding IsGood}" Classes.warn="{Binding IsWarn}"
-                Classes.bad="{Binding IsBad}" Classes.accent="{Binding IsAccent}"
-                ToolTip.Tip="{Binding Detail}">
+                Classes.bad="{Binding IsBad}" Classes.accent="{Binding IsAccent}">
           <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
-            <TextBlock Classes="label" Text="{Binding Title}" TextWrapping="Wrap" />
-            <Button Grid.Column="1" Classes="quiet small" Content="✕" Command="{Binding DismissCommand}"
-                    ToolTip.Tip="Dismiss" VerticalAlignment="Top" Margin="8,-4,-8,0" />
-            <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="muted small" Text="{Binding Message}" TextWrapping="Wrap"
-                       MaxLines="3" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
-            <Button Grid.Row="2" Grid.ColumnSpan="2" Classes="small" HorizontalAlignment="Left" Margin="0,8,0,0"
+            <TextBlock Classes="toastTitle" Text="{Binding Title}" TextWrapping="Wrap" />
+            <Button Grid.Column="1" Classes="toastDismiss" Content="✕" Command="{Binding DismissCommand}"
+                    ToolTip.Tip="Dismiss" AutomationProperties.Name="Dismiss" VerticalAlignment="Top" Margin="8,-4,-8,0" />
+            <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="toastMessage" Classes.code="{Binding IsCode}"
+                       Text="{Binding Message}" TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis"
+                       Margin="0,4,0,0" ToolTip.Tip="{Binding Detail}" />
+            <Button Grid.Row="2" Grid.ColumnSpan="2" Classes="toastAction" HorizontalAlignment="Left" Margin="0,10,0,0"
                     Content="{Binding ActionText}" Command="{Binding ActionCommand}" IsVisible="{Binding HasAction}" />
           </Grid>
         </Border>

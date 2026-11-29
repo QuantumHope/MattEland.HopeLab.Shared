@@ -1,0 +1,273 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:md="using:LiveMarkdown.Avalonia"
+             xmlns:d="using:MattEland.HopeLab.Avalonia.Docs"
+             x:Class="MattEland.HopeLab.Avalonia.Docs.DocsView"
+             x:DataType="d:DocsBrowser">
+  <!--
+    A repo's docs: the list (or search results) on the left, the doc on the right. Every colour and face comes from the
+    shared Lab.* theme keys (MattEland.HopeLab.Themes), so the reader wears whichever of the 24 themes the app does.
+  -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://LiveMarkdown.Avalonia/Defaults.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <!-- The renderer's type scale, a step up from its defaults so headings stand clear of body text. -->
+      <x:Double x:Key="FontSizeS">12.5</x:Double>
+      <x:Double x:Key="FontSizeM">14</x:Double>
+      <x:Double x:Key="FontSizeL">15</x:Double>
+      <x:Double x:Key="FontSizeXl">17</x:Double>
+      <x:Double x:Key="FontSize2Xl">21</x:Double>
+      <x:Double x:Key="FontSize3Xl">26</x:Double>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <StyleInclude Source="avares://LiveMarkdown.Avalonia/Styles.axaml" />
+    <StyleInclude Source="avares://LiveMarkdown.Avalonia.Mermaid/Styles.axaml" />
+
+    <!-- The Markdown, in the theme's colours. These come after the renderer's own styles, so they win. -->
+    <Style Selector="md|MarkdownRenderer md|MarkdownTextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Lab.Text.Primary}" />
+      <Setter Property="FontFamily" Value="{DynamicResource Lab.Font.Body}" />
+      <Setter Property="SelectionBrush" Value="{DynamicResource Lab.Wash.Selected}" />
+      <Setter Property="SelectionForegroundBrush" Value="{DynamicResource Lab.Text.Primary}" />
+      <Setter Property="LineHeight" Value="21" />
+    </Style>
+    <Style Selector="md|MarkdownRenderer Border.Heading1Block md|MarkdownTextBlock, md|MarkdownRenderer Border.Heading2Block md|MarkdownTextBlock, md|MarkdownRenderer Border.Heading3Block md|MarkdownTextBlock">
+      <Setter Property="FontFamily" Value="{DynamicResource Lab.Font.Display}" />
+      <Setter Property="LineHeight" Value="NaN" />
+    </Style>
+    <Style Selector="md|MarkdownRenderer Border.Heading1Block">
+      <Setter Property="Margin" Value="0,4,0,6" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Lab.Border.Input}" />
+      <Setter Property="Padding" Value="0,0,0,4" />
+    </Style>
+    <Style Selector="md|MarkdownRenderer Border.Heading2Block">
+      <Setter Property="Margin" Value="0,14,0,2" />
+    </Style>
+    <Style Selector="md|MarkdownRenderer Border.Heading3Block">
+      <Setter Property="Margin" Value="0,8,0,0" />
+    </Style>
+    <Style Selector="md|MarkdownRenderer md|Link">
+      <Setter Property="Foreground" Value="{DynamicResource Lab.Accent.Link}" />
+    </Style>
+    <Style Selector="md|MarkdownRenderer md|Link:clicked">
+      <Setter Property="Foreground" Value="{DynamicResource Lab.Accent.Link}" />
+    </Style>
+    <Style Selector="md|MarkdownRenderer md|CodeInline">
+      <Setter Property="Background" Value="{DynamicResource Lab.Surface.Elevated}" />
+      <Setter Property="Foreground" Value="{DynamicResource Lab.Accent.Info}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Lab.Border.Subtle}" />
+      <Setter Property="FontFamily" Value="{DynamicResource Lab.Font.Mono}" />
+    </Style>
+    <Style Selector="md|MarkdownRenderer md|CodeBlock">
+      <Setter Property="FontFamily" Value="{DynamicResource Lab.Font.Mono}" />
+      <Setter Property="Background" Value="{DynamicResource Lab.Surface.Elevated}" />
+      <Setter Property="Foreground" Value="{DynamicResource Lab.Text.Primary}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Lab.Border.Subtle}" />
+    </Style>
+    <Style Selector="md|MarkdownRenderer Border.QuoteBlock">
+      <Setter Property="Background" Value="{DynamicResource Lab.Surface.Elevated}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Lab.Accent.Primary}" />
+    </Style>
+    <Style Selector="md|MarkdownRenderer Border.Table">
+      <Setter Property="Background" Value="{DynamicResource Lab.Surface.Elevated}" />
+    </Style>
+    <Style Selector="md|MarkdownRenderer Border.TableCell">
+      <Setter Property="BorderBrush" Value="{DynamicResource Lab.Border.Subtle}" />
+    </Style>
+    <Style Selector="md|MarkdownRenderer Border.ThematicBreak">
+      <Setter Property="Background" Value="{DynamicResource Lab.Border.Input}" />
+    </Style>
+    <Style Selector="md|MarkdownRenderer TextBlock.ListBlockNumber, md|MarkdownRenderer TextBlock.ListBlockBullet">
+      <Setter Property="Foreground" Value="{DynamicResource Lab.Text.Secondary}" />
+    </Style>
+
+    <!-- Diagrams, in the same colours, so a Mermaid block reads on any theme. -->
+    <Style Selector="md|MermaidPresenter">
+      <Setter Property="FontFamily" Value="{DynamicResource Lab.Font.Body}" />
+      <Setter Property="Foreground" Value="{DynamicResource Lab.Text.Primary}" />
+      <Setter Property="SecondaryForeground" Value="{DynamicResource Lab.Text.Secondary}" />
+      <Setter Property="AccentForeground" Value="{DynamicResource Lab.Text.Primary}" />
+      <Setter Property="BackgroundBrush" Value="Transparent" />
+      <Setter Property="NodeFill" Value="{DynamicResource Lab.Surface.Elevated}" />
+      <Setter Property="NodeStroke" Value="{DynamicResource Lab.Accent.Info}" />
+      <Setter Property="AccentFill" Value="{DynamicResource Lab.Wash.Primary}" />
+      <Setter Property="AccentStroke" Value="{DynamicResource Lab.Accent.Primary}" />
+      <Setter Property="GroupFill" Value="{DynamicResource Lab.Wash.Hover}" />
+      <Setter Property="GroupHeaderFill" Value="{DynamicResource Lab.Wash.Selected}" />
+      <Setter Property="GroupStroke" Value="{DynamicResource Lab.Border.Input}" />
+      <Setter Property="LineStroke" Value="{DynamicResource Lab.Text.Secondary}" />
+      <Setter Property="ThickLineStroke" Value="{DynamicResource Lab.Text.Primary}" />
+      <Setter Property="DottedLineStroke" Value="{DynamicResource Lab.Text.Secondary}" />
+      <Setter Property="ArrowFill" Value="{DynamicResource Lab.Text.Secondary}" />
+      <Setter Property="EdgeLabelBackground" Value="{DynamicResource Lab.Surface.Panel}" />
+      <Setter Property="EdgeLabelStroke" Value="{DynamicResource Lab.Border.Subtle}" />
+    </Style>
+
+    <!-- The doc list. -->
+    <Style Selector="Button.doc">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="8,4" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Foreground" Value="{DynamicResource Lab.Text.Primary}" />
+    </Style>
+    <Style Selector="Button.doc:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Lab.Wash.Hover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Lab.Text.Primary}" />
+    </Style>
+    <Style Selector="Button.doc.on /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Lab.Wash.Selected}" />
+    </Style>
+    <Style Selector="Button.doc.on TextBlock.title">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="Foreground" Value="{DynamicResource Lab.Text.Secondary}" />
+    </Style>
+    <Style Selector="TextBlock.mono">
+      <Setter Property="FontFamily" Value="{DynamicResource Lab.Font.Mono}" />
+    </Style>
+    <Style Selector="TextBlock.group">
+      <Setter Property="Foreground" Value="{DynamicResource Lab.Text.Secondary}" />
+      <Setter Property="FontFamily" Value="{DynamicResource Lab.Font.Mono}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Margin" Value="8,12,8,4" />
+    </Style>
+    <Style Selector="TextBlock.badge">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Margin" Value="8,0,0,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource Lab.Text.Secondary}" />
+    </Style>
+    <Style Selector="TextBlock.badge.accepted">
+      <Setter Property="Foreground" Value="{DynamicResource Lab.Accent.Success}" />
+    </Style>
+    <Style Selector="TextBlock.badge.proposed">
+      <Setter Property="Foreground" Value="{DynamicResource Lab.Accent.Warning}" />
+    </Style>
+    <Style Selector="Button.chip">
+      <Setter Property="Padding" Value="8,2" />
+      <Setter Property="Margin" Value="0,0,6,6" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Background" Value="{DynamicResource Lab.Wash.Link}" />
+      <Setter Property="Foreground" Value="{DynamicResource Lab.Text.Primary}" />
+    </Style>
+    <Style Selector="Button.plain">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Lab.Accent.Link}" />
+      <Setter Property="Padding" Value="6,2" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid ColumnDefinitions="300,Auto,*">
+    <!-- The list, or what a search found. -->
+    <Grid RowDefinitions="Auto,Auto,*" Margin="0,0,8,0">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBox Name="SearchBox" Text="{Binding Query}" PlaceholderText="Search these docs"
+                 AutomationProperties.Name="Search these docs" />
+        <Button Grid.Column="1" Classes="plain" Content="Clear" Command="{Binding ClearQueryCommand}" IsVisible="{Binding HasQuery}" Margin="4,0,0,0" />
+      </Grid>
+      <TextBlock Grid.Row="1" Classes="muted" FontSize="12" Text="{Binding ResultsNote}" IsVisible="{Binding HasQuery}" Margin="8,8,8,0" />
+      <TextBlock Grid.Row="2" Classes="muted" Text="{Binding EmptyText}" IsVisible="{Binding IsEmpty}" TextWrapping="Wrap" Margin="8,12" />
+      <ScrollViewer Grid.Row="2" Margin="0,4,0,0" HorizontalScrollBarVisibility="Disabled">
+        <ItemsControl ItemsSource="{Binding Rows}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <VirtualizingStackPanel />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.DataTemplates>
+            <DataTemplate DataType="d:DocsGroupRow">
+              <TextBlock Classes="group" Text="{Binding Title}" />
+            </DataTemplate>
+            <DataTemplate DataType="d:DocsDocRow">
+              <Button Classes="doc" Classes.on="{Binding IsCurrent}" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Entry.RelativePath}"
+                      AutomationProperties.Name="{Binding Title}">
+                <StackPanel Spacing="1">
+                  <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Classes="badge" Classes.accepted="{Binding IsAccepted}" Classes.proposed="{Binding IsProposed}"
+                               Text="{Binding Badge}" IsVisible="{Binding HasBadge}" />
+                    <TextBlock Classes="title" Text="{Binding Title}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                  </DockPanel>
+                  <TextBlock Classes="muted" Text="{Binding Detail}" IsVisible="{Binding HasDetail}" FontSize="11"
+                             TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.DataTemplates>
+        </ItemsControl>
+      </ScrollViewer>
+    </Grid>
+
+    <!-- A hairline to look at, with a wider strip to grab; Fluent's own splitter draws a thick accent bar. -->
+    <GridSplitter Grid.Column="1" Width="9" Margin="6,0,0,0" Background="Transparent" ResizeDirection="Columns" Cursor="SizeWestEast">
+      <GridSplitter.Template>
+        <ControlTemplate>
+          <Border Background="Transparent">
+            <Border Width="1" HorizontalAlignment="Center" Background="{DynamicResource Lab.Border.Subtle}" />
+          </Border>
+        </ControlTemplate>
+      </GridSplitter.Template>
+    </GridSplitter>
+
+    <!-- The doc. -->
+    <Grid Grid.Column="2" RowDefinitions="Auto,Auto,Auto,*" Margin="16,0,0,0">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <Button Classes="plain" Content="‹ Back" Command="{Binding BackCommand}" IsVisible="{Binding CanGoBack}" VerticalAlignment="Center" Margin="-6,0,8,0" />
+        <StackPanel Grid.Column="1" Spacing="1">
+          <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Lab.Text.Primary}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Classes="muted mono" Text="{Binding Path}" FontSize="11" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <Button Grid.Column="2" Classes="plain" Content="On GitHub" Command="{Binding OpenOnWebCommand}" IsVisible="{Binding CurrentWebUrl, Converter={x:Static ObjectConverters.IsNotNull}}" />
+      </Grid>
+
+      <!-- An ADR's front matter, as a header rather than the YAML. -->
+      <Border Grid.Row="1" IsVisible="{Binding IsAdr}" Margin="0,8,0,0" Padding="12,8" CornerRadius="6"
+              Background="{DynamicResource Lab.Surface.Elevated}" BorderBrush="{DynamicResource Lab.Border.Input}" BorderThickness="1">
+        <StackPanel Spacing="6">
+          <TextBlock Classes="mono" Text="{Binding AdrLine}" FontSize="12" Foreground="{DynamicResource Lab.Accent.Info}" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding AdrSummary}" IsVisible="{Binding HasAdrSummary}" TextWrapping="Wrap" FontSize="13"
+                     Foreground="{DynamicResource Lab.Text.Primary}" />
+          <ItemsControl ItemsSource="{Binding Relations}" IsVisible="{Binding HasRelations}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <WrapPanel />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="d:DocsRelation">
+                <Button Classes="chip" Command="{Binding OpenCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <TextBlock Classes="muted" Text="{Binding Label}" />
+                    <TextBlock Classes="mono" Text="{Binding Id}" />
+                  </StackPanel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
+      <Border Grid.Row="2" IsVisible="{Binding HasNotice}" Margin="0,8,0,0" Padding="10,6" CornerRadius="6" Background="{DynamicResource Lab.Wash.Warning}">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Classes="plain" Content="OK" Command="{Binding DismissNoticeCommand}" />
+          <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource Lab.Text.Primary}" />
+        </DockPanel>
+      </Border>
+
+      <ScrollViewer Name="PageScroll" Grid.Row="3" Margin="0,8,0,0" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="0,0,16,24">
+          <TextBlock Classes="muted" Text="{Binding Problem}" IsVisible="{Binding HasProblem}" TextWrapping="Wrap" />
+          <md:MarkdownRenderer Name="Renderer" />
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</UserControl>
