@@ -5,24 +5,36 @@ namespace MattEland.HopeLab.Avalonia.Navigation;
 
 /// <summary>
 /// One place in a <see cref="RailViewModel"/>: a key the app knows it by, the label the rail draws, and whether it is
-/// the place open. Pressing it asks the rail to open it.
+/// the place open, and an optional line icon. Pressing it asks the rail to open it.
 /// </summary>
 public sealed class RailItem : ReactiveObject
 {
     private bool _isCurrent;
 
-    public RailItem(string key, string label)
+    /// <param name="key">What the app knows the place by.</param>
+    /// <param name="label">The words on the rail.</param>
+    /// <param name="icon">
+    /// Optional path data for a line icon on a 24 by 24 grid, drawn as a stroke in the text's colour, such as
+    /// <see cref="RailIcons.Settings"/>. Left out, the place shows its label alone.
+    /// </param>
+    public RailItem(string key, string label, string? icon = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
         Key = key;
         Label = label;
+        Icon = string.IsNullOrWhiteSpace(icon) ? null : icon;
         OpenCommand = ReactiveCommand.Create(() => OpenRequested?.Invoke(this));
     }
 
     public string Key { get; }
 
     public string Label { get; }
+
+    /// <summary>Path data for the place's line icon on a 24 by 24 grid, or null for none.</summary>
+    public string? Icon { get; }
+
+    public bool HasIcon => Icon is not null;
 
     /// <summary>Whether this is the place open. The rail sets it; the view gives the button the current class.</summary>
     public bool IsCurrent

@@ -1,7 +1,10 @@
 using System.Reactive.Linq;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Path = Avalonia.Controls.Shapes.Path;
 using Avalonia.LogicalTree;
+using Avalonia.VisualTree;
 using MattEland.HopeLab.Avalonia.Navigation;
 using ReactiveUI;
 
@@ -13,7 +16,7 @@ public sealed class NavRailTests
     [
         new RailGroup("", [new RailItem("inbox", "Inbox")]),
         new RailGroup("Things", [new RailItem("one", "One"), new RailItem("two", "Two")]),
-        new RailGroup("", [new RailItem("settings", "Settings")], AtFoot: true),
+        new RailGroup("", [new RailItem("settings", "Settings", RailIcons.Settings)], AtFoot: true),
     ], current);
 
     [Fact]
@@ -95,16 +98,43 @@ public sealed class NavRailTests
         // Top to bottom as drawn: the foot is held at the bottom of the rail.
         var buttons = view.GetLogicalDescendants().OfType<Button>()
             .OrderBy(b => b.TranslatePoint(default, view)!.Value.Y).ToList();
-        Assert.Equal(["Inbox", "One", "Two", "Settings"], buttons.Select(b => b.Content as string));
+        Assert.Equal(["Inbox", "One", "Two", "Settings"], buttons.Select(b => AutomationProperties.GetName(b)));
         Assert.True(buttons[3].TranslatePoint(default, view)!.Value.Y > view.Bounds.Height / 2);
-        Assert.All(buttons, b => Assert.True(b.Classes.Contains("railItem")));
-        Assert.Equal(["Two"], buttons.Where(b => b.Classes.Contains("current")).Select(b => b.Content as string));
+        Assert.All(buttons, b => Assert.Contains("railItem", b.Classes));
+        Assert.Equal(["Two"], buttons.Where(b => b.Classes.Contains("current")).Select(b => AutomationProperties.GetName(b)));
 
         // Opening another place moves the current class with it. (The press itself is tested without a window: in
         // this test host a command's state changes arrive off the UI thread, which a bound button can't take.)
         rail.Open("settings");
         Assert.Equal("settings", rail.CurrentKey);
-        Assert.Equal(["Settings"], buttons.Where(b => b.Classes.Contains("current")).Select(b => b.Content as string));
+        Assert.Equal(["Settings"], buttons.Where(b => b.Classes.Contains("current")).Select(b => AutomationProperties.GetName(b)));
+        window.Close();
+    });
+
+    [Fact]
+    public void An_icon_is_optional_and_a_blank_one_is_none()
+    {
+        Assert.True(new RailItem("s", "Settings", RailIcons.Settings).HasIcon);
+        Assert.False(new RailItem("a", "A").HasIcon);
+        Assert.Null(new RailItem("b", "B", "  ").Icon);
+    }
+
+    [Fact]
+    public Task A_place_with_an_icon_draws_it_beside_its_label_and_one_without_draws_none() => Ui.Run(() =>
+    {
+        var view = new NavRail { Title = "Demo", DataContext = Demo() };
+        var window = new Window { Content = view, Width = 800, Height = 600 };
+        window.Show();
+
+        var buttons = view.GetLogicalDescendants().OfType<Button>().ToDictionary(b => AutomationProperties.GetName(b)!);
+        var icon = buttons["Settings"].GetVisualDescendants().OfType<Path>().Single();
+        Assert.True(icon.IsEffectivelyVisible);
+        Assert.NotNull(icon.Data);
+        Assert.Equal(buttons["Settings"].Foreground, icon.Stroke);
+        Assert.True(icon.Bounds.Width > 0);
+
+        Assert.False(buttons["Inbox"].GetVisualDescendants().OfType<Path>().Single().IsEffectivelyVisible);
+        Assert.Contains(buttons["Inbox"].GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Inbox");
         window.Close();
     });
 

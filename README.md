@@ -73,6 +73,8 @@ keeps working across updates. Only a copy built by the release workflow (it has 
    `ConnectFlow<TSession>` behind its window; its presets (server addresses) come from its own config, never from here.
    For navigation, give a `RailViewModel` the app's places (`RailGroup`s of `RailItem`s, Settings in a group
    `AtFoot`), dock a `<nav:NavRail Mark="…" Title="…" />` left of the content, and show the screen for its `Current`.
+   Each `RailItem` can take a line icon as path data on a 24 by 24 grid (open strokes, round ends);
+   `RailIcons.Settings` is the shared one for Settings.
 
 ## Building
 
