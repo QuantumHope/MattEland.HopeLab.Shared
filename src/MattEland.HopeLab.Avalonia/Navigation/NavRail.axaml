@@ -1,0 +1,37 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:nav="using:MattEland.HopeLab.Avalonia.Navigation"
+             x:Class="MattEland.HopeLab.Avalonia.Navigation.NavRail"
+             x:DataType="nav:RailViewModel">
+  <!-- The rail down the left of a window: the app's mark and name, its places (scrolling when there are more than
+       fit), and the foot groups held at the bottom. Dock it left with its DataContext a RailViewModel:
+         <nav:NavRail DockPanel.Dock="Left" Mark="◉" Title="CORA" DataContext="{Binding Rail}" /> -->
+  <UserControl.Resources>
+    <DataTemplate x:Key="Group" x:DataType="nav:RailGroup">
+      <StackPanel>
+        <TextBlock Classes="railHeading" Text="{Binding Label}" IsVisible="{Binding HasLabel}" />
+        <ItemsControl ItemsSource="{Binding Items}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="nav:RailItem">
+              <Button Classes="railItem" Classes.current="{Binding IsCurrent}" Content="{Binding Label}"
+                      Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding Label}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </DataTemplate>
+  </UserControl.Resources>
+  <Border Classes="rail">
+    <DockPanel>
+      <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="16,14,16,4">
+        <TextBlock x:Name="MarkText" Classes="mark" FontSize="18" IsVisible="False" />
+        <TextBlock x:Name="TitleText" Classes="brand" FontSize="18" />
+      </StackPanel>
+      <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding Foot}" ItemTemplate="{StaticResource Group}"
+                    Margin="0,0,0,12" />
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <ItemsControl ItemsSource="{Binding Top}" ItemTemplate="{StaticResource Group}" />
+      </ScrollViewer>
+    </DockPanel>
+  </Border>
+</UserControl>

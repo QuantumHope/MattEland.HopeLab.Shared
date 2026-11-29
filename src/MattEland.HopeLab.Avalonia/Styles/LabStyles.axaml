@@ -157,7 +157,8 @@
   </Style>
 
   <!-- A rail of destinations down the left of a window: Border.rail holds TextBlock.railHeading group titles and
-       Button.railItem entries; add the current class to the one open. -->
+       Button.railItem entries; add the current class to the one open. Navigation/NavRail draws a RailViewModel this
+       way, so an app needn't build its own. -->
   <Style Selector="Border.rail">
     <Setter Property="Background" Value="{DynamicResource Lab.Surface.Header}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Lab.Border.Subtle}" />
