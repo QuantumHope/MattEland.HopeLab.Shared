@@ -24,7 +24,7 @@ public sealed class RailItem : ReactiveObject
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
         Key = key;
         Label = label;
-        Initial = StringInfo.GetNextTextElement(label.Trim()).ToUpperInvariant();
+        Initial = FirstMark(label.Trim()).ToUpperInvariant();
         Icon = string.IsNullOrWhiteSpace(icon) ? null : icon;
         if (Icon is not null && !RailIconConverter.IsValid(Icon))
         {
@@ -33,12 +33,33 @@ public sealed class RailItem : ReactiveObject
         OpenCommand = ReactiveCommand.Create(() => OpenRequested?.Invoke(this));
     }
 
+    // The first text element that isn't punctuation, so "#general" shows G; an emoji counts. All punctuation: the first.
+    private static string FirstMark(string label)
+    {
+        var elements = StringInfo.GetTextElementEnumerator(label);
+        while (elements.MoveNext())
+        {
+            var element = (string)elements.Current;
+            var category = CharUnicodeInfo.GetUnicodeCategory(element, 0);
+            if (category is not (UnicodeCategory.ConnectorPunctuation or UnicodeCategory.DashPunctuation
+                or UnicodeCategory.OpenPunctuation or UnicodeCategory.ClosePunctuation
+                or UnicodeCategory.InitialQuotePunctuation or UnicodeCategory.FinalQuotePunctuation
+                or UnicodeCategory.OtherPunctuation))
+            {
+                return element;
+            }
+        }
+
+        return StringInfo.GetNextTextElement(label);
+    }
+
     public string Key { get; }
 
     public string Label { get; }
 
     /// <summary>
-    /// The first letter of the label, capitalised: what a compact rail shows for a place with no icon.
+    /// The first letter (or digit or emoji) of the label, capitalised, past any leading punctuation: what a compact
+    /// rail shows for a place with no icon.
     /// </summary>
     public string Initial { get; }
 

@@ -184,6 +184,10 @@ public sealed class NavRailTests
         Assert.Equal("I", new RailItem("i", "inbox").Initial);
         Assert.Equal("Ü", new RailItem("u", "  übersicht").Initial);
         Assert.Equal("👩‍💻", new RailItem("dev", "👩‍💻 Dev").Initial);
+        Assert.Equal("G", new RailItem("g", "#general").Initial);
+        Assert.Equal("A", new RailItem("a", "(Archive)").Initial);
+        Assert.Equal("2", new RailItem("y", "2026").Initial);
+        Assert.Equal("#", new RailItem("h", "##").Initial);
     }
 
     [Theory]
@@ -222,7 +226,8 @@ public sealed class NavRailTests
         Assert.Contains("I", shown);
         Assert.Contains("O", shown);
         Assert.Contains("T", shown);
-        Assert.Contains(view.GetVisualDescendants().OfType<Border>(), b => b.Classes.Contains("railRule") && b.IsEffectivelyVisible);
+        // A rule above every group but the first: Things, and Settings at the foot.
+        Assert.Equal(2, view.GetVisualDescendants().OfType<Border>().Count(b => b.Classes.Contains("railRule") && b.IsEffectivelyVisible));
 
         var buttons = view.GetLogicalDescendants().OfType<Button>().ToDictionary(b => AutomationProperties.GetName(b)!);
         Assert.Equal(4, buttons.Count);
@@ -247,6 +252,12 @@ public sealed class NavRailTests
         window.Show();
         Ui.Pump();
         Assert.All(view.GetLogicalDescendants().OfType<Button>(), b => Assert.False(ToolTip.GetServiceEnabled(b)));
+        // A label cut short still shows in full on hover: the button's tooltip being off mustn't reach it.
+        Assert.All(view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Classes.Contains("railLabel")), t =>
+        {
+            Assert.True(ToolTip.GetServiceEnabled(t));
+            Assert.Equal(t.Text, ToolTip.GetTip(t));
+        });
         Assert.DoesNotContain(view.GetVisualDescendants().OfType<TextBlock>(),
             t => t.Classes.Contains("railInitial") && t.IsEffectivelyVisible);
         Assert.DoesNotContain(view.GetVisualDescendants().OfType<Border>(), b => b.Classes.Contains("railRule") && b.IsEffectivelyVisible);
@@ -285,6 +296,55 @@ public sealed class NavRailTests
         Assert.True(view.IsCompact);
         Assert.Throws<ArgumentException>(() => view.CompactBelow = -1);
         Assert.Throws<ArgumentException>(() => view.CompactBelow = double.NaN);
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_compact_rail_with_no_mark_leaves_no_gap_at_the_top() => Ui.Run(() =>
+    {
+        var view = new NavRail { Title = "Demo", DataContext = Demo() };
+        var window = new Window { Content = view, Width = 600, Height = 600 };
+        window.Show();
+        Ui.Pump();
+        var brand = view.GetVisualDescendants().OfType<StackPanel>().Single(p => p.Classes.Contains("railBrand"));
+        Assert.False(brand.IsVisible);
+
+        view.Mark = "◉";
+        Assert.True(brand.IsVisible);
+        window.Width = 1200;
+        Ui.Pump();
+        view.Mark = null;
+        Assert.True(brand.IsVisible);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Unlabelled_groups_get_a_rule_between_them_when_compact() => Ui.Run(() =>
+    {
+        var rail = new RailViewModel(
+        [
+            new RailGroup("", [new RailItem("a", "A")]),
+            new RailGroup("", [new RailItem("b", "B")]),
+        ]);
+        var view = new NavRail { Mark = "◉", DataContext = rail };
+        var window = new Window { Content = view, Width = 600, Height = 600 };
+        window.Show();
+        Ui.Pump();
+        Assert.Single(view.GetVisualDescendants().OfType<Border>(), b => b.Classes.Contains("railRule") && b.IsEffectivelyVisible);
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_rail_taken_out_of_its_window_is_full_again() => Ui.Run(() =>
+    {
+        var view = new NavRail { Title = "Demo", DataContext = Demo() };
+        var window = new Window { Content = view, Width = 600, Height = 600 };
+        window.Show();
+        Ui.Pump();
+        Assert.True(view.IsCompact);
+
+        window.Content = null;
+        Assert.False(view.IsCompact);
         window.Close();
     });
 }

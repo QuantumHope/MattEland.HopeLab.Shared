@@ -11,9 +11,10 @@
   <UserControl.Resources>
     <DataTemplate x:Key="Group" x:DataType="nav:RailGroup">
       <StackPanel>
+        <!-- A compact rail draws a rule above every group but the first, in place of the headings. -->
+        <Border Classes="railRule" />
         <Panel IsVisible="{Binding HasLabel}">
           <TextBlock Classes="railHeading" Text="{Binding Label}" />
-          <Border Classes="railRule" />
         </Panel>
         <ItemsControl ItemsSource="{Binding Items}">
           <ItemsControl.ItemTemplate>
@@ -36,8 +37,10 @@
                   <Panel DockPanel.Dock="Left" IsVisible="{Binding !HasIcon}">
                     <TextBlock Classes="railInitial" Text="{Binding Initial}" />
                   </Panel>
+                  <!-- ServiceEnabled is set again here because the button's (off in a full rail) is inherited, and a
+                       label cut short still shows in full on hover. -->
                   <TextBlock Classes="railLabel" Text="{Binding Label}" VerticalAlignment="Center"
-                             TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Label}" />
+                             TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Label}" ToolTip.ServiceEnabled="True" />
                 </DockPanel>
               </Button>
             </DataTemplate>
@@ -55,7 +58,7 @@
       <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding Foot}" ItemTemplate="{StaticResource Group}"
                     Margin="0,0,0,12" />
       <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-        <ItemsControl ItemsSource="{Binding Top}" ItemTemplate="{StaticResource Group}" />
+        <ItemsControl Classes="railTop" ItemsSource="{Binding Top}" ItemTemplate="{StaticResource Group}" />
       </ScrollViewer>
     </DockPanel>
   </Border>

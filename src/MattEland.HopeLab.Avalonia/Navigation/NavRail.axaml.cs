@@ -31,6 +31,7 @@ public partial class NavRail : UserControl
         AvaloniaProperty.RegisterDirect<NavRail, bool>(nameof(IsCompact), r => r.IsCompact);
 
     private readonly Border _border;
+    private readonly StackPanel _brand;
     private readonly TextBlock _mark;
     private readonly TextBlock _title;
     private TopLevel? _topLevel;
@@ -41,6 +42,7 @@ public partial class NavRail : UserControl
     {
         AvaloniaXamlLoader.Load(this);
         _border = this.FindControl<Border>("RailBorder")!;
+        _brand = this.FindControl<StackPanel>("BrandRow")!;
         _mark = this.FindControl<TextBlock>("MarkText")!;
         _title = this.FindControl<TextBlock>("TitleText")!;
     }
@@ -78,6 +80,7 @@ public partial class NavRail : UserControl
             if (!SetAndRaise(IsCompactProperty, ref _isCompact, value)) return;
             PseudoClasses.Set(":compact", value);
             _border.Classes.Set("compact", value);
+            UpdateBrand();
         }
     }
 
@@ -94,6 +97,7 @@ public partial class NavRail : UserControl
         _watchingWidth?.Dispose();
         _watchingWidth = null;
         _topLevel = null;
+        UpdateCompact();
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -103,6 +107,7 @@ public partial class NavRail : UserControl
         {
             _mark.Text = Mark;
             _mark.IsVisible = !string.IsNullOrEmpty(Mark);
+            UpdateBrand();
         }
         else if (change.Property == TitleProperty)
         {
@@ -113,6 +118,9 @@ public partial class NavRail : UserControl
             UpdateCompact();
         }
     }
+
+    // A compact rail shows only the mark at the top, so with no mark the row goes rather than leave a gap.
+    private void UpdateBrand() => _brand.IsVisible = !IsCompact || !string.IsNullOrEmpty(Mark);
 
     private void UpdateCompact()
     {
