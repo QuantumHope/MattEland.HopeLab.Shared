@@ -44,7 +44,7 @@ public sealed class SettingsFile
     {
         lock (_lock)
         {
-            return ReadUnlocked();
+            return ReadUnlocked(out _);
         }
     }
 
@@ -88,7 +88,14 @@ public sealed class SettingsFile
     {
         lock (_lock)
         {
-            var doc = ReadUnlocked();
+            var doc = ReadUnlocked(out var unreadable);
+            if (unreadable is not null)
+            {
+                // The file is there but couldn't be read just now (another program has it locked). Writing would
+                // replace every other setting in it with only this one, so this change waits for next time.
+                return Problem(unreadable);
+            }
+
             change(doc);
             foreach (var key in doc.Where(p => p.Value is null).Select(p => p.Key).ToList())
             {
@@ -102,19 +109,32 @@ public sealed class SettingsFile
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                return $"This setting works for now but couldn't be saved for next time: {e.Message}";
+                return Problem(e);
             }
         }
     }
 
-    private JsonObject ReadUnlocked()
+    private static string Problem(Exception e) =>
+        $"This setting works for now but couldn't be saved for next time: {e.Message}";
+
+    /// <summary>
+    /// The file's settings: empty when it is missing or isn't a JSON object (it is then safe to write over), and empty
+    /// with <paramref name="unreadable"/> set when it exists but couldn't be read.
+    /// </summary>
+    private JsonObject ReadUnlocked(out Exception? unreadable)
     {
+        unreadable = null;
         try
         {
             return File.Exists(Path) && JsonNode.Parse(File.ReadAllText(Path)) is JsonObject o ? o : new JsonObject();
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        catch (JsonException)
         {
+            return new JsonObject();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            unreadable = e;
             return new JsonObject();
         }
     }

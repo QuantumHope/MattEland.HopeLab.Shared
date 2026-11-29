@@ -112,4 +112,33 @@ public sealed class SettingsFileTests : IDisposable
         var file = SettingsFile.ForApp(".myapp");
         Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".myapp", "desktop.json"), file.Path);
     }
+
+    [Fact]
+    public void A_file_that_cannot_be_read_just_now_is_left_alone()
+    {
+        var file = new SettingsFile(PathOf());
+        Assert.Null(file.SetString("serverAddress", "https://home.example.test/"));
+
+        string? problem;
+        using (new FileStream(file.Path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            problem = file.SetString("theme", "dark");
+        }
+
+        Assert.NotNull(problem);
+        Assert.Equal("https://home.example.test/", file.GetString("serverAddress"));
+        Assert.Null(file.GetString("theme"));
+    }
+
+    [Fact]
+    public void Saving_keeps_a_file_kept_to_its_user()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var file = new SettingsFile(PathOf());
+        file.SetString("theme", "dark");
+        AtomicFile.RestrictToUser(file.Path);
+
+        file.SetString("theme", "light");
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(file.Path));
+    }
 }

@@ -384,6 +384,134 @@ public sealed class ConnectFlowTests
     });
 
     [Fact]
+    public Task A_new_server_is_kept_only_once_it_opens_when_another_is_open() => Ui.Run(async () =>
+    {
+        var (flow, store, opener) = Make(Home);
+        opener.Opens(Home).WantsSignIn(Lab);
+        await flow.StartAsync();
+
+        flow.ShowConnect();
+        flow.AddressText = Lab;
+        await Run(flow.ConnectCommand);
+        Assert.True(flow.ShowsSignIn);
+        Assert.Equal(Home, store.ServerAddress);
+
+        // Backing out keeps the server that works for next time.
+        await Run(flow.CancelCommand);
+        Assert.Equal(Home, store.ServerAddress);
+
+        // Signing in to the new one keeps it.
+        flow.ShowConnect();
+        flow.AddressText = Lab;
+        await Run(flow.ConnectCommand);
+        flow.CompleteSignIn(flow.PendingSignIn! with { SignedIn = true });
+        Assert.True(flow.ShowsMain);
+        Assert.Equal(Lab, store.ServerAddress);
+    });
+
+    [Fact]
+    public Task A_first_server_that_wants_a_sign_in_is_kept_straight_away() => Ui.Run(async () =>
+    {
+        var (flow, store, opener) = Make();
+        opener.WantsSignIn(Lab);
+        await flow.StartAsync();
+
+        flow.AddressText = Lab;
+        await Run(flow.ConnectCommand);
+        Assert.True(flow.ShowsSignIn);
+        Assert.Equal(Lab, store.ServerAddress);
+    });
+
+    [Fact]
+    public Task Change_server_drops_a_try_again_still_running() => Ui.Run(async () =>
+    {
+        var (flow, _, opener) = Make(Home, offline: true);
+        await flow.StartAsync();
+        Assert.True(flow.ShowsOffline);
+
+        opener.Opens(Home);
+        opener.Gate = new TaskCompletionSource();
+        var running = flow.RetryCommand.Execute().ToTask();
+        flow.ShowConnect();
+        Assert.True(flow.ShowsConnect);
+        Assert.False(flow.IsChecking);
+
+        opener.Gate.SetResult();
+        await running;
+        Assert.True(flow.ShowsConnect);
+        Assert.Null(flow.Session);
+    });
+
+    [Fact]
+    public Task Cancelling_change_server_from_the_offline_screen_goes_back_to_it() => Ui.Run(async () =>
+    {
+        var (flow, _, opener) = Make(Home, offline: true);
+        opener.Opens(Home);
+        await flow.StartAsync();
+        flow.WentOffline();
+
+        flow.ShowConnect();
+        Assert.True(flow.CanCancel);
+        await Run(flow.CancelCommand);
+        Assert.True(flow.ShowsOffline);
+
+        // From the main screens, Cancel still goes back to them.
+        await Run(flow.RetryCommand);
+        flow.ShowConnect();
+        await Run(flow.CancelCommand);
+        Assert.True(flow.ShowsMain);
+    });
+
+    [Fact]
+    public Task Try_again_tries_the_server_that_stopped_answering() => Ui.Run(async () =>
+    {
+        var (flow, store, opener) = Make(Home);
+        opener.Opens(Home).WantsSignIn(Lab);
+        await flow.StartAsync();
+        flow.ShowConnect();
+        flow.AddressText = Lab;
+        await Run(flow.ConnectCommand);
+
+        flow.WentOffline();
+        opener.Tried.Clear();
+        await Run(flow.RetryCommand);
+        Assert.Equal(new Uri(Lab), Assert.Single(opener.Tried));
+        Assert.True(flow.ShowsSignIn);
+        Assert.Equal(Home, store.ServerAddress);
+    });
+
+    [Fact]
+    public Task An_opener_that_throws_after_being_stopped_says_nothing() => Ui.Run(async () =>
+    {
+        var (flow, _, opener) = Make(Home);
+        opener.Opens(Home);
+        await flow.StartAsync();
+
+        flow.ShowConnect();
+        flow.AddressText = Lab;
+        opener.Throws(Lab, new ObjectDisposedException("client"));
+        opener.Gate = new TaskCompletionSource();
+        var running = flow.ConnectCommand.Execute().ToTask();
+        await Run(flow.CancelCommand);
+        opener.Gate.SetResult();
+        await running;
+
+        Assert.True(flow.ShowsMain);
+        Assert.Null(flow.ConnectProblem);
+    });
+
+    [Fact]
+    public Task Showing_connect_again_refills_the_picked_presets_address() => Ui.Run(async () =>
+    {
+        var (flow, store, _) = Make(presets: true);
+        flow.AddressText = "";
+        flow.ShowConnect();
+        Assert.Equal("Everyday", flow.Choice!.Name);
+        Assert.Equal(Home, flow.AddressText);
+        Assert.Null(store.ServerAddress);
+    });
+
+    [Fact]
     public Task Going_offline_while_open_shows_the_offline_screen_and_try_again_reopens() => Ui.Run(async () =>
     {
         var (flow, _, opener) = Make(Home);

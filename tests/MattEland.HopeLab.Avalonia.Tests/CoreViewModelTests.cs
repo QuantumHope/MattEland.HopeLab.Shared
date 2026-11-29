@@ -134,7 +134,7 @@ public sealed class CoreViewModelTests
     {
         var folder = Environment.GetEnvironmentVariable("THEME_SCREENSHOTS") is { Length: > 0 } env
             ? env
-            : Path.Combine(AppContext.BaseDirectory, "screenshots");
+            : Path.Combine(Path.GetTempPath(), "hopelab-theme-screenshots");
         Directory.CreateDirectory(folder);
         return Path.Combine(folder, name);
     }

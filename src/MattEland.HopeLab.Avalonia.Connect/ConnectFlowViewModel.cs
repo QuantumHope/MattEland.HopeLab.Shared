@@ -114,13 +114,14 @@ public abstract class ConnectFlowViewModel : ViewModelBase
         ConnectProblem = null;
         if (!HasChoices) return;
         var choice = string.IsNullOrWhiteSpace(address) ? Choices[0] : ChoiceFor(address);
+        // A preset always brings its own address, also when it was already the line picked.
+        if (choice?.Preset is { } preset) SetAddress(preset.Origin.ToString());
         if (choice == _choice)
         {
             return;
         }
 
         _choice = choice;
-        if (choice?.Preset is { } preset) SetAddress(preset.Origin.ToString());
         this.RaisePropertyChanged(nameof(Choice));
         this.RaisePropertyChanged(nameof(ShowsAddressBox));
     }
@@ -232,6 +233,7 @@ public abstract class ConnectFlowViewModel : ViewModelBase
 /// calls <see cref="CompleteSignIn"/>. An address is saved only once its server answers.
 /// </summary>
 public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
+    where TSession : class
 {
     private readonly IServerAddressStore _store;
     private readonly IServerOpener<TSession> _opener;
@@ -240,6 +242,8 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
     private TSession? _pendingSignIn;
     private Uri? _origin;
     private Uri? _sessionOrigin;
+    private bool _saveOnOpen;
+    private ConnectScreen _cancelTo = ConnectScreen.Main;
 
     public ConnectFlow(ConnectOptions options, IServerAddressStore store, IServerOpener<TSession> opener) : base(options)
     {
@@ -318,6 +322,16 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
     /// <summary>Shows the connect screen over whatever is open, for Change server in Settings.</summary>
     public void ShowConnect()
     {
+        // A check still running (Try again on the offline screen) belongs to the screen being left, so its answer is
+        // dropped rather than allowed to move them off the screen they chose.
+        _attempt?.Cancel();
+        IsChecking = false;
+        if (Screen != ConnectScreen.Connect)
+        {
+            // Cancel goes back where they came from: the offline screen for a server that stopped answering.
+            _cancelTo = Screen == ConnectScreen.Offline ? ConnectScreen.Offline : ConnectScreen.Main;
+        }
+
         ShowAddress(_store.ServerAddress);
         this.RaisePropertyChanged(nameof(CanCancel));
         this.RaisePropertyChanged(nameof(ConnectTitle));
@@ -387,7 +401,8 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
 
     private async Task RetryAsync()
     {
-        if (ServerAddress.Parse(_store.ServerAddress, Options.AddressRules) is not { } saved)
+        // The server on screen: the one that stopped answering, else the saved one.
+        if ((_origin ?? ServerAddress.Parse(_store.ServerAddress, Options.AddressRules)) is not { } saved)
         {
             ShowConnect();
             return;
@@ -424,6 +439,7 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
         // A check still running belongs to the server they just backed out of, so its answer is dropped.
         _attempt?.Cancel();
         _origin = _sessionOrigin;
+        _saveOnOpen = false;
         var pending = _pendingSignIn;
         _pendingSignIn = default;
         Drop(pending);
@@ -431,7 +447,7 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
         ConnectProblem = null;
         this.RaisePropertyChanged(nameof(Origin));
         this.RaisePropertyChanged(nameof(PendingSignIn));
-        Screen = ConnectScreen.Main;
+        Screen = _cancelTo;
     }
 
     /// <summary>Asks the opener; null when this check was stopped or a newer one started, so its answer is stale.</summary>
@@ -451,6 +467,11 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
         catch (Exception e) when (e is HttpRequestException or TimeoutException or OperationCanceledException)
         {
             return attempt.IsCancellationRequested ? null : OpenResult<TSession>.Unreachable($"{Options.ServerName} at {origin.Host} couldn't be reached: {e.Message}");
+        }
+        catch (Exception) when (attempt.IsCancellationRequested || !ReferenceEquals(attempt, _attempt))
+        {
+            // A check that was stopped or replaced says nothing, however it failed.
+            return null;
         }
         catch (Exception e)
         {
@@ -479,8 +500,13 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
     {
         _origin = origin;
         this.RaisePropertyChanged(nameof(Origin));
-        if (remember)
+        // A first server is kept as soon as it answers. When another server is already open, the new address is kept
+        // only once it opens too, so backing out of its sign-in, or a restart in the middle, returns to the one that
+        // works.
+        if (remember) _saveOnOpen = true;
+        if (_saveOnOpen && (result.Outcome == OpenOutcome.Opened || _session is null))
         {
+            _saveOnOpen = false;
             _store.ServerAddress = origin.ToString();
             // Connected is what matters now; an address that can't be kept only means asking again next time.
             SaveProblem = _store.Save();

@@ -38,7 +38,7 @@ public sealed class ThemeSettingsViewModel : ViewModelBase
         choices.AddRange(themes.All.Select(t => new ThemeChoice(t.Id, t.Name, t.Description, t)));
         Choices = choices;
         _selected = Choices.FirstOrDefault(c => c.Id == current)
-                    ?? Choices.FirstOrDefault(c => !themes.OffersSystem && c.Theme == themes.Resolve(current, systemDark: true))
+                    ?? Choices.FirstOrDefault(c => !themes.OffersSystem && c.Theme == (themes.Current ?? themes.Resolve(current, systemDark: true)))
                     ?? Choices[0];
     }
 
