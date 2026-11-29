@@ -27,7 +27,7 @@ public sealed class DocsTests
     [Fact]
     public void Front_matter_reads_quoted_text_inline_and_block_lists_and_comments()
     {
-        var (fm, body) = FrontMatter.Split(Adr.Replace("\n", "\r\n"));
+        var (fm, body) = FrontMatter.Split(Adr.ReplaceLineEndings("\r\n")); // the literal has the checkout's line endings (CRLF on Windows)
 
         Assert.Equal("Docs reader: one shared control", fm.Text("title"));
         Assert.Equal(["docs", "avalonia"], fm.List("tags"));
