@@ -133,13 +133,15 @@ public sealed class NavRailTests
     }
 
     [Fact]
-    public async Task A_bad_icon_is_refused_when_the_place_is_made_even_off_the_ui_thread()
+    public Task A_bad_icon_is_refused_when_the_place_is_made_even_off_the_ui_thread() => Ui.Run(async () =>
     {
+        // Reading path data needs Avalonia's renderer, which the headless session provides only to work it runs (and
+        // the tasks that work starts), so this test runs inside it rather than racing the other tests for it.
         var error = Assert.Throws<ArgumentException>(() => new RailItem("notes", "Notes", "M4,6 H20 Q"));
         Assert.Contains("notes", error.Message);
         var item = await Task.Run(() => new RailItem("s", "Settings", RailIcons.Settings));
         Assert.True(item.HasIcon);
-    }
+    });
 
     [Fact]
     public void An_icon_is_optional_and_a_blank_one_is_none()
