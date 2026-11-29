@@ -603,6 +603,14 @@ public sealed class ConnectFlowTests
         flow.AddressText = Home;
         // A button's command hands the error to ThrownExceptions; awaiting Execute here still sees it.
         await Assert.ThrowsAsync<IOException>(() => Run(flow.ConnectCommand));
+        // ThrownExceptions reaches the flow through ReactiveUI's scheduler, which can be after the awaited Execute has
+        // already failed: wait for it rather than race it.
+        for (var waited = 0; flow.ConnectProblem is null && waited < 200; waited++)
+        {
+            Ui.Pump();
+            await Task.Delay(10);
+        }
+
         Assert.True(flow.ShowsConnect);
         Assert.False(flow.IsChecking);
         Assert.Contains("the data folder is read-only", flow.ConnectProblem);
