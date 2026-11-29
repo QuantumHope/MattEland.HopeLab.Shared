@@ -239,6 +239,47 @@ public sealed class ConnectFlowTests
     });
 
     [Fact]
+    public Task A_sign_in_backed_out_of_is_handed_back_to_release() => Ui.Run(async () =>
+    {
+        var (flow, _, opener) = Make(Home);
+        opener.Opens(Home).WantsSignIn(Lab);
+        var dropped = new List<FakeSession>();
+        flow.Dropped += dropped.Add;
+        await flow.StartAsync();
+        var open = flow.Session;
+
+        flow.ShowConnect();
+        flow.AddressText = Lab;
+        await Run(flow.ConnectCommand);
+        var waiting = flow.PendingSignIn;
+        Assert.NotNull(waiting);
+        Assert.Empty(dropped);
+
+        await Run(flow.CancelCommand);
+        Assert.Same(waiting, Assert.Single(dropped));
+        Assert.Same(open, flow.Session);
+    });
+
+    [Fact]
+    public Task A_sign_in_that_completes_is_never_dropped() => Ui.Run(async () =>
+    {
+        var (flow, _, opener) = Make(Lab);
+        opener.WantsSignIn(Lab);
+        var dropped = new List<FakeSession>();
+        flow.Dropped += dropped.Add;
+        await flow.StartAsync();
+
+        flow.CompleteSignIn(flow.PendingSignIn! with { SignedIn = true });
+        Assert.True(flow.ShowsMain);
+        // The half-made session gave way to the signed-in one, so it is the app's to let go.
+        Assert.Single(dropped);
+
+        flow.SignedOut(flow.Session);
+        flow.CompleteSignIn(flow.PendingSignIn!);
+        Assert.Single(dropped);
+    });
+
+    [Fact]
     public Task Presets_fill_the_address_and_typing_never_changes_the_pick() => Ui.Run(() =>
     {
         var (flow, _, _) = Make(presets: true);

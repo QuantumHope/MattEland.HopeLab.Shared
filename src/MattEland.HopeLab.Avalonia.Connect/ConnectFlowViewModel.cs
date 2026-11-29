@@ -257,6 +257,13 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
     /// <summary>Raised when the main screens open, with the session and anything to tell the person on arrival.</summary>
     public event Action<TSession, string?>? Opened;
 
+    /// <summary>
+    /// Raised for a session the flow let go of without opening it: a sign-in that was cancelled or replaced, or an
+    /// answer that came back after a newer check started. The app releases what it holds (a connection, a client).
+    /// Sessions that reached <see cref="Opened"/> are the app's to release when the next one opens.
+    /// </summary>
+    public event Action<TSession>? Dropped;
+
     /// <summary>The open session, or default before the first connect.</summary>
     public TSession? Session => _session;
 
@@ -340,8 +347,10 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
     /// <summary>Signed out: back to the sign-in screen for the same server, which stays saved.</summary>
     public void SignedOut(TSession? pending = default)
     {
+        var previous = _pendingSignIn;
         _session = default;
         _pendingSignIn = pending;
+        Drop(previous);
         SignInProblem = null;
         this.RaisePropertyChanged(nameof(Session));
         this.RaisePropertyChanged(nameof(PendingSignIn));
@@ -415,7 +424,9 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
         // A check still running belongs to the server they just backed out of, so its answer is dropped.
         _attempt?.Cancel();
         _origin = _sessionOrigin;
+        var pending = _pendingSignIn;
         _pendingSignIn = default;
+        Drop(pending);
         SignInProblem = null;
         ConnectProblem = null;
         this.RaisePropertyChanged(nameof(Origin));
@@ -446,7 +457,22 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
             return OpenResult<TSession>.Refused($"{Options.ServerName} at {origin.Host} couldn't be opened: {e.Message}");
         }
 
-        return attempt.IsCancellationRequested || !ReferenceEquals(attempt, _attempt) ? null : result;
+        if (attempt.IsCancellationRequested || !ReferenceEquals(attempt, _attempt))
+        {
+            Drop(result.Session);
+            return null;
+        }
+
+        return result;
+    }
+
+    /// <summary>Raises <see cref="Dropped"/> for a session the flow no longer holds in any way.</summary>
+    private void Drop(TSession? session)
+    {
+        if (session is null
+            || ReferenceEquals(session, _session)
+            || ReferenceEquals(session, _pendingSignIn)) return;
+        Dropped?.Invoke(session);
     }
 
     private void Arrive(Uri origin, OpenResult<TSession> result, bool remember)
@@ -461,9 +487,11 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
         }
 
         ConnectProblem = null;
+        var previous = _pendingSignIn;
         if (result.Outcome == OpenOutcome.NeedsSignIn)
         {
             _pendingSignIn = result.Session;
+            Drop(previous);
             SignInProblem = result.Message;
             this.RaisePropertyChanged(nameof(PendingSignIn));
             Screen = ConnectScreen.SignIn;
@@ -473,6 +501,7 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
         _session = result.Session;
         _sessionOrigin = origin;
         _pendingSignIn = default;
+        Drop(previous);
         SignInProblem = null;
         this.RaisePropertyChanged(nameof(Session));
         this.RaisePropertyChanged(nameof(PendingSignIn));
