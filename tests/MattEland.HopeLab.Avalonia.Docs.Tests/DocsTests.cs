@@ -84,6 +84,25 @@ public sealed class DocsTests
     }
 
     [Fact]
+    public void Two_docs_that_differ_only_in_case_keep_the_library_and_an_empty_root_holds_nothing()
+    {
+        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
+        {
+            return; // those file systems can't hold both names
+        }
+
+        using var repo = new TempDir();
+        repo.Write("docs/a.md", "# Lower\n");
+        repo.Write("Docs/a.md", "# Upper\n");
+
+        var library = DocLibrary.Scan(repo.Path);
+
+        Assert.Equal(2, library.Entries.Count);
+        Assert.NotNull(library.Find("docs/a.md"));
+        Assert.False(DocLibrary.Inside("", repo.Path));
+    }
+
+    [Fact]
     public void Scan_never_follows_a_folder_link_or_lists_a_file_link_out_of_the_root()
     {
         using var outside = new TempDir();

@@ -121,8 +121,16 @@ public sealed class ThemeSettingsViewModel : ViewModelBase
             _selected.IsCurrent = false;
             this.RaiseAndSetIfChanged(ref _selected, value);
             value.IsCurrent = true;
-            _themes.Apply(value.Id);
-            SaveProblem = _save(value.Id);
+            try
+            {
+                _themes.Apply(value.Id);
+                SaveProblem = _save(value.Id);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                // A pick runs from a command, where an exception would end the app: say what went wrong instead.
+                SaveProblem = $"That theme couldn't be used: {e.Message}";
+            }
             this.RaisePropertyChanged(nameof(CurrentName));
         }
     }

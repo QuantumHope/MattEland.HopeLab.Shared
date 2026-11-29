@@ -8,7 +8,9 @@
        the cards look the same in an app that doesn't use LabStyles (the Bench). -->
   <UserControl.Styles>
     <Style Selector="Border.toast">
-      <Setter Property="Width" Value="380" />
+      <!-- Up to 420 wide, narrower in a small window rather than running off its edge. -->
+      <Setter Property="MinWidth" Value="260" />
+      <Setter Property="MaxWidth" Value="420" />
       <Setter Property="Background" Value="{DynamicResource Lab.Surface.Elevated}" />
       <Setter Property="BorderBrush" Value="{DynamicResource Lab.Border.Input}" />
       <Setter Property="BorderThickness" Value="4,1,1,1" />

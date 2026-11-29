@@ -188,5 +188,5 @@
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
 
-  <!-- A notice card in a corner of the window (NoticeHost). The tone classes colour its edge. -->
+  <!-- Notice cards style themselves: see NoticeHost.axaml. -->
 </Styles>

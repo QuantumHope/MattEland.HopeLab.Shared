@@ -78,7 +78,14 @@ public sealed class DocLibrary
         Entries = entries;
         Truncated = truncated;
         _options = options;
-        _byPath = entries.ToDictionary(e => e.RelativePath, StringComparer.OrdinalIgnoreCase);
+        // Case-insensitive so a link written as "Docs/A.md" finds "docs/a.md". Two files that differ only in case (a
+        // Linux checkout can hold both) keep the first, rather than failing the whole library.
+        _byPath = new Dictionary<string, DocEntry>(StringComparer.OrdinalIgnoreCase);
+        foreach (var e in entries)
+        {
+            _byPath.TryAdd(e.RelativePath, e);
+        }
+
         _byAdrId = new Dictionary<string, DocEntry>(StringComparer.OrdinalIgnoreCase);
         foreach (var e in entries.Where(e => e.Adr is not null))
         {
@@ -571,7 +578,7 @@ public sealed class DocLibrary
     /// <summary>True when <paramref name="full"/> is <paramref name="root"/> or under it (both full paths).</summary>
     public static bool Inside(string root, string full)
     {
-        if (full.Length == 0)
+        if (full.Length == 0 || root.Length == 0)
         {
             return false;
         }

@@ -24,7 +24,7 @@ public sealed class ThemeThumbnail : Control
 
     // Per UI thread: a theme's brushes belong to the dispatcher that made them, and drawing one from another thread throws.
     [ThreadStatic]
-    private static Dictionary<string, IResourceProvider?>? _cache;
+    private static Dictionary<ThemeInfo, IResourceProvider?>? _cache;
 
     static ThemeThumbnail() => AffectsRender<ThemeThumbnail>(PreviewProperty, SecondProperty);
 
@@ -39,8 +39,8 @@ public sealed class ThemeThumbnail : Control
     /// <summary>A theme's resources, made on first use and kept. Null if they fail to load.</summary>
     public static IResourceProvider? ResourcesFor(ThemeInfo theme)
     {
-        var cache = _cache ??= [];
-        if (!cache.TryGetValue(theme.Id, out var dict))
+        var cache = _cache ??= new(ReferenceEqualityComparer.Instance);
+        if (!cache.TryGetValue(theme, out var dict))
         {
             try
             {
@@ -51,7 +51,7 @@ public sealed class ThemeThumbnail : Control
                 dict = null;
             }
 
-            cache[theme.Id] = dict;
+            cache[theme] = dict;
         }
 
         return dict;

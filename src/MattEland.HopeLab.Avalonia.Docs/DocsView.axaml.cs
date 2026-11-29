@@ -22,7 +22,7 @@ public partial class DocsView : UserControl
     private readonly MarkdownRenderer _renderer;
     private readonly ScrollViewer _scroll;
     private DocsBrowser? _browser;
-    private string? _shown;
+    private DocPage? _shown;
     private TextHighlightStyles? _marker;
 
     static DocsView()
@@ -79,19 +79,51 @@ public partial class DocsView : UserControl
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
-        if (_browser is not null)
+        Unwatch();
+        _browser = DataContext as DocsBrowser;
+        _shown = null;
+        if (this.IsAttachedToVisualTree())
+        {
+            Watch();
+        }
+
+        ShowPage();
+    }
+
+    // Subscribed only while on screen, so a browser that outlives the view (one kept in a view model) doesn't keep the
+    // view alive or have it render pages nobody sees.
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        Watch();
+        ShowPage();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        Unwatch();
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private bool _watching;
+
+    private void Watch()
+    {
+        if (!_watching && _browser is not null)
+        {
+            _browser.PropertyChanged += OnBrowserChanged;
+            _watching = true;
+        }
+    }
+
+    private void Unwatch()
+    {
+        if (_watching && _browser is not null)
         {
             _browser.PropertyChanged -= OnBrowserChanged;
         }
 
-        _browser = DataContext as DocsBrowser;
-        _shown = null;
-        if (_browser is not null)
-        {
-            _browser.PropertyChanged += OnBrowserChanged;
-        }
-
-        ShowPage();
+        _watching = false;
     }
 
     private void OnBrowserChanged(object? sender, PropertyChangedEventArgs e)
@@ -105,14 +137,14 @@ public partial class DocsView : UserControl
     private void ShowPage()
     {
         var page = _browser?.Page;
-        var key = page is null ? null : page.Entry.RelativePath + "\n" + page.Markdown.Length;
-        if (key == _shown)
+        // The page itself, not its path: an edit on disk gives a new DocPage for the same file, even at the same length.
+        if (ReferenceEquals(page, _shown))
         {
             HighlightLater();
             return;
         }
 
-        _shown = key;
+        _shown = page;
         _renderer.ImageBasePath = _browser?.ImageBasePath;
         var builder = new ObservableStringBuilder();
         _renderer.MarkdownBuilder = builder;

@@ -61,6 +61,18 @@ public sealed class CoreViewModelTests
     });
 
     [Fact]
+    public Task A_save_that_throws_is_shown_rather_than_ending_the_app() => Ui.Run(() =>
+    {
+        var themes = new ThemeService(Application.Current!);
+        var section = new ThemeSettingsViewModel(themes, "dark", _ => throw new UnauthorizedAccessException("Read-only folder."));
+
+        section.ChooseCommand.Execute(section.Choices.First(c => c.Id == "light")).Subscribe();
+
+        Assert.Equal("light", section.Selected.Id);
+        Assert.Contains("Read-only folder.", section.SaveProblem);
+    });
+
+    [Fact]
     public Task The_theme_section_starts_on_system_for_an_unknown_preference() => Ui.Run(() =>
     {
         var section = new ThemeSettingsViewModel(new ThemeService(Application.Current!), "retired-theme", _ => null);
