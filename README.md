@@ -10,7 +10,7 @@ Shared .NET libraries and release tooling for the HopeLab desktop apps ([OneRing
 | `MattEland.HopeLab.Updates` | Updates from GitHub releases: `latest.json`, version checks, GitHub tokens for private repos, verified downloads, in-place file swap with rollback, Debian-package installs (`AppUpdater`, `AppUpdateService`) |
 | `MattEland.HopeLab.Updates.ReactiveUI` | `UpdatesViewModel`: the check timer, banner, tray text, Settings status and token handling every app shows the same way |
 | `MattEland.HopeLab.Themes` | The shared themes for Avalonia: one resource dictionary per theme (`Lab.*` keys), `ThemeCatalog`, the faces they use, and the same themes as CSS under `css/` for web clients. Generated from [`tokens/`](tokens/README.md) |
-| `MattEland.HopeLab.Avalonia` | The UI the Avalonia apps share: `ThemeService` (applies a shared theme, tints Fluent, takes an app's own themes and keys), the base `LabStyles`, `ViewModelBase` and a registration-based `ViewLocator`, notices (`NoticeList`, `NoticeHost`), and a Settings page with a theme section that apps add their own sections to. No Avalonia.Desktop, so it runs on Android |
+| `MattEland.HopeLab.Avalonia` | The UI the Avalonia apps share: `ThemeService` (applies a shared theme, tints Fluent, takes an app's own themes and keys), the base `LabStyles`, `ViewModelBase` and a registration-based `ViewLocator`, notices (`NoticeList`, `NoticeHost`), the side rail (`RailViewModel`, `NavRail`), and a Settings page with a theme section that apps add their own sections to. No Avalonia.Desktop, so it runs on Android |
 | `MattEland.HopeLab.Avalonia.Connect` | The connect flow for apps that talk to a server: start-up check of the saved address, a connect screen with the app's presets, a hand-over to the app's own sign-in, and an offline screen with Try again. The app supplies an `IServerOpener` |
 | `MattEland.HopeLab.Themes.Tokens` | The theme token model: the contract, theme files, contrast and ΔE maths, and the CSS and Avalonia generators |
 
@@ -71,6 +71,10 @@ keeps working across updates. Only a copy built by the release workflow (it has 
    `new ViewLocator().UseSharedViews()` (plus `.UseConnectViews()`) to `DataTemplates`, registering the app's own views
    on the same locator. An app with a server implements `IServerOpener<TSession>` and `IServerAddressStore` and puts a
    `ConnectFlow<TSession>` behind its window; its presets (server addresses) come from its own config, never from here.
+   For navigation, give a `RailViewModel` the app's places (`RailGroup`s of `RailItem`s, Settings in a group
+   `AtFoot`), dock a `<nav:NavRail Mark="…" Title="…" />` left of the content, and show the screen for its `Current`.
+   Each `RailItem` can take a line icon as path data on a 24 by 24 grid (open strokes, round ends);
+   `RailIcons.Settings` is the shared one for Settings.
 
 ## Building
 
