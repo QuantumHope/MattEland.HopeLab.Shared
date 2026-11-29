@@ -238,7 +238,7 @@ public sealed class ConnectFlowTests
     });
 
     [Fact]
-    public Task Presets_fill_the_address_and_typing_one_picks_it() => Ui.Run(() =>
+    public Task Presets_fill_the_address_and_typing_never_changes_the_pick() => Ui.Run(() =>
     {
         var (flow, _, _) = Make(presets: true);
         Assert.Equal(3, flow.Choices.Count);
@@ -251,10 +251,29 @@ public sealed class ConnectFlowTests
 
         flow.Choice = flow.Choices[2];
         Assert.True(flow.ShowsAddressBox);
+        Assert.Equal(Lab, flow.AddressText);
+        // Typed a character at a time, a custom port's address passes through a preset's host on the way.
+        foreach (var typed in new[] { "home.example.test", "home.example.test:8443" })
+        {
+            flow.AddressText = typed;
+            Assert.True(flow.Choice!.IsCustom);
+            Assert.True(flow.ShowsAddressBox);
+        }
+    });
+
+    [Fact]
+    public Task A_custom_address_that_is_a_preset_shows_as_that_preset_next_time() => Ui.Run(async () =>
+    {
+        var (flow, store, opener) = Make(presets: true);
+        opener.Opens(Home);
+        flow.Choice = flow.Choices[2];
         flow.AddressText = "HOME.example.test";
+        await Run(flow.ConnectCommand);
+        Assert.True(flow.ShowsMain);
+
+        flow.ShowConnect();
         Assert.Equal("Everyday", flow.Choice!.Name);
-        flow.AddressText = "elsewhere.example.test";
-        Assert.True(flow.Choice!.IsCustom);
+        Assert.False(flow.ShowsAddressBox);
     });
 
     [Fact]

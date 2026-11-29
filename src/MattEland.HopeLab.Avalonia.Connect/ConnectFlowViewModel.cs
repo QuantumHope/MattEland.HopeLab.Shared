@@ -92,6 +92,11 @@ public abstract class ConnectFlowViewModel : ViewModelBase
     /// <summary>Whether the address box shows: always without presets, else only for "Another server".</summary>
     public bool ShowsAddressBox => !HasChoices || Choice?.IsCustom == true;
 
+    /// <summary>
+    /// The address box. Typing never changes <see cref="Choice"/>: an address on its way to a custom port can pass
+    /// through a preset's host, and the box must not vanish under the caret. The choice follows the address only when
+    /// the screen opens (<see cref="ShowAddress"/>).
+    /// </summary>
     public string AddressText
     {
         get => _addressText;
@@ -99,17 +104,25 @@ public abstract class ConnectFlowViewModel : ViewModelBase
         {
             SetAddress(value);
             ConnectProblem = null;
-            if (HasChoices)
-            {
-                var match = ChoiceFor(value);
-                if (match != _choice)
-                {
-                    _choice = match;
-                    this.RaisePropertyChanged(nameof(Choice));
-                    this.RaisePropertyChanged(nameof(ShowsAddressBox));
-                }
-            }
         }
+    }
+
+    /// <summary>Fills the box with an address and picks the line it is: its preset, or "Another server".</summary>
+    protected void ShowAddress(string? address)
+    {
+        SetAddress(address ?? "");
+        ConnectProblem = null;
+        if (!HasChoices) return;
+        var choice = string.IsNullOrWhiteSpace(address) ? Choices[0] : ChoiceFor(address);
+        if (choice == _choice)
+        {
+            return;
+        }
+
+        _choice = choice;
+        if (choice?.Preset is { } preset) SetAddress(preset.Origin.ToString());
+        this.RaisePropertyChanged(nameof(Choice));
+        this.RaisePropertyChanged(nameof(ShowsAddressBox));
     }
 
     private void SetAddress(string value) => this.RaiseAndSetIfChanged(ref _addressText, value, nameof(AddressText));
@@ -232,11 +245,7 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
     {
         _store = store;
         _opener = opener;
-        AddressText = store.ServerAddress ?? "";
-        if (HasChoices && string.IsNullOrWhiteSpace(store.ServerAddress))
-        {
-            Choice = Choices[0];
-        }
+        ShowAddress(store.ServerAddress);
 
         var idle = this.WhenAnyValue(x => x.IsChecking, c => !c);
         ConnectCommand = ReactiveCommand.CreateFromTask(ConnectAsync, idle);
@@ -302,13 +311,7 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
     /// <summary>Shows the connect screen over whatever is open, for Change server in Settings.</summary>
     public void ShowConnect()
     {
-        AddressText = _store.ServerAddress ?? "";
-        if (HasChoices && string.IsNullOrWhiteSpace(_store.ServerAddress))
-        {
-            Choice = Choices[0];
-        }
-
-        ConnectProblem = null;
+        ShowAddress(_store.ServerAddress);
         this.RaisePropertyChanged(nameof(CanCancel));
         this.RaisePropertyChanged(nameof(ConnectTitle));
         Screen = ConnectScreen.Connect;
