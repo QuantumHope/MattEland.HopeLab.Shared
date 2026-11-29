@@ -38,14 +38,29 @@ public sealed class ThemeServiceOptions
     /// </summary>
     public Action<ThemeInfo, ResourceDictionary>? AddResources { get; init; }
 
+    /// <summary>
+    /// The control styles a theme brings beyond its resources (a brand theme's own button and card templates), or null
+    /// for none. Asked on every switch; the service takes the last theme's styles out of the application before it adds
+    /// the new theme's, so only the theme on screen has its styles in.
+    /// </summary>
+    public Func<ThemeInfo, IStyle?>? StylesFor { get; init; }
+
+    /// <summary>
+    /// Changes Fluent's palette after the service has tinted it from the theme's surface, text and accent keys, for an
+    /// app whose themes pick Fluent's colours themselves (the <c>Lab.Fluent.*</c> keys every shared theme also carries).
+    /// Gets the theme, its resources as applied and the palette for its light or dark variant.
+    /// </summary>
+    public Action<ThemeInfo, IResourceProvider, ColorPaletteResources>? TintPalette { get; init; }
+
     /// <summary>The heading over the app's own themes in the theme gallery ("Bench", say). "App themes" unless set.</summary>
     public string OwnThemesHeading { get; init; } = "App themes";
 }
 
 /// <summary>
-/// Dresses an app in one theme: puts the theme's Lab.* resources into the application, switches Fluent's light or dark
-/// variant to match, and tints Fluent's palette from the theme so stock controls (scroll bars, check boxes, focus rings)
-/// fit it. "system" follows the device between a light and a dark theme. One instance per application.
+/// Dresses an app in one theme: puts the theme's Lab.* resources into the application, with the app's own control styles
+/// for it if it has any, switches Fluent's light or dark variant to match, and tints Fluent's palette from the theme so
+/// stock controls (scroll bars, check boxes, focus rings) fit it. "system" follows the device between a light and a
+/// dark theme. One instance per application.
 /// </summary>
 public sealed class ThemeService
 {
@@ -58,6 +73,7 @@ public sealed class ThemeService
     private readonly Application _app;
     private readonly ThemeServiceOptions _options;
     private string? _preference;
+    private IStyle? _styles;
 
     public ThemeService(Application app, ThemeServiceOptions? options = null)
     {
@@ -129,6 +145,18 @@ public sealed class ThemeService
         resources[MarkerKey] = theme.Id;
         merged.Add(resources);
 
+        if (_styles is not null)
+        {
+            _app.Styles.Remove(_styles);
+            _styles = null;
+        }
+
+        if (_options.StylesFor?.Invoke(theme) is { } styles)
+        {
+            _app.Styles.Add(styles);
+            _styles = styles;
+        }
+
         var variant = theme.IsLight ? ThemeVariant.Light : ThemeVariant.Dark;
         _app.RequestedThemeVariant = variant;
         if (_app.Styles.OfType<FluentTheme>().FirstOrDefault() is { } fluent)
@@ -145,6 +173,7 @@ public sealed class ThemeService
             p.BaseHigh = C("Lab.Text.Primary");
             p.ChromeMediumLow = C("Lab.Surface.Panel");
             p.ChromeMedium = C("Lab.Surface.Elevated");
+            _options.TintPalette?.Invoke(theme, resources, p);
         }
 
         Current = theme;
