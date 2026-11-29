@@ -321,4 +321,22 @@ public sealed class ConnectFlowTests
         Assert.Equal(new Uri(Home), flow.Origin);
         Assert.Null(flow.PendingSignIn);
     });
+
+    [Fact]
+    public Task Going_offline_while_open_shows_the_offline_screen_and_try_again_reopens() => Ui.Run(async () =>
+    {
+        var (flow, _, opener) = Make(Home);
+        opener.Opens(Home);
+        await flow.StartAsync();
+        var opens = 0;
+        flow.Opened += (_, _) => opens++;
+
+        flow.WentOffline("The page didn't load.");
+        Assert.True(flow.ShowsOffline);
+        Assert.Equal("The page didn't load.", flow.OfflineText);
+
+        await Run(flow.RetryCommand);
+        Assert.True(flow.ShowsMain);
+        Assert.Equal(1, opens);
+    });
 }

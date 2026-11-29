@@ -321,6 +321,16 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
         Arrive(_origin, OpenResult<TSession>.Opened(session, notice), remember: false);
     }
 
+    /// <summary>
+    /// The server stopped answering while the main screens were open (a page failed to load, a call timed out): show the
+    /// Offline screen for it, with Try again. <paramref name="message"/> says what happened, or null for a plain line.
+    /// </summary>
+    public void WentOffline(string? message = null)
+    {
+        if (_origin is null) return;
+        ShowOffline(_origin, message);
+    }
+
     /// <summary>The app's sign-in didn't work: stay on the sign-in screen and say why.</summary>
     public void SignInFailed(string problem) => SignInProblem = problem;
 
