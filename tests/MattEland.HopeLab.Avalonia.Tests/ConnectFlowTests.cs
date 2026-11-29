@@ -26,10 +26,14 @@ public sealed class FakeOpener : IServerOpener<FakeSession>
     public Dictionary<string, Func<Uri, OpenResult<FakeSession>>> Answers { get; } = [];
     public List<Uri> Tried { get; } = [];
 
-    public Task<OpenResult<FakeSession>> OpenAsync(Uri origin, CancellationToken cancellationToken)
+    /// <summary>When set, each check waits for it, so a test can act while a check is still running.</summary>
+    public TaskCompletionSource? Gate { get; set; }
+
+    public async Task<OpenResult<FakeSession>> OpenAsync(Uri origin, CancellationToken cancellationToken)
     {
         Tried.Add(origin);
-        return Task.FromResult(Answers.TryGetValue(origin.ToString(), out var answer)
+        if (Gate is { } gate) await gate.Task.WaitAsync(cancellationToken);
+        return await Task.FromResult(Answers.TryGetValue(origin.ToString(), out var answer)
             ? answer(origin)
             : OpenResult<FakeSession>.Unreachable($"{origin.Host} didn't answer."));
     }
@@ -273,5 +277,48 @@ public sealed class ConnectFlowTests
         flow.AddressText = Home + "page";
         await Run(flow.ConnectCommand);
         Assert.Equal("Use the server's own address, without a page after it, such as server.your-tailnet.ts.net.", flow.ConnectProblem);
+    });
+    [Fact]
+    public Task Cancelling_drops_the_answer_of_a_check_still_running() => Ui.Run(async () =>
+    {
+        var (flow, store, opener) = Make(Home);
+        opener.Opens(Home).Opens(Lab);
+        await flow.StartAsync();
+        var first = flow.Session;
+
+        flow.ShowConnect();
+        flow.AddressText = Lab;
+        opener.Gate = new TaskCompletionSource();
+        var running = flow.ConnectCommand.Execute().ToTask();
+        await Run(flow.CancelCommand);
+        opener.Gate.SetResult();
+        await running;
+
+        Assert.True(flow.ShowsMain);
+        Assert.Same(first, flow.Session);
+        Assert.Equal(new Uri(Home), flow.Origin);
+        Assert.Null(flow.ConnectProblem);
+        Assert.Equal(Home, store.ServerAddress);
+    });
+
+    [Fact]
+    public Task Cancelling_a_new_servers_sign_in_goes_back_to_the_open_one() => Ui.Run(async () =>
+    {
+        var (flow, _, opener) = Make(Home);
+        opener.Opens(Home).WantsSignIn(Lab);
+        await flow.StartAsync();
+        var first = flow.Session;
+
+        flow.ShowConnect();
+        flow.AddressText = Lab;
+        await Run(flow.ConnectCommand);
+        Assert.True(flow.ShowsSignIn);
+        Assert.Equal(new Uri(Lab), flow.Origin);
+
+        await Run(flow.CancelCommand);
+        Assert.True(flow.ShowsMain);
+        Assert.Same(first, flow.Session);
+        Assert.Equal(new Uri(Home), flow.Origin);
+        Assert.Null(flow.PendingSignIn);
     });
 }

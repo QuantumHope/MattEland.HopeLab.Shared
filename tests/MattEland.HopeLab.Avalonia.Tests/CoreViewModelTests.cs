@@ -1,3 +1,4 @@
+using System.Reactive.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -83,30 +84,58 @@ public sealed class CoreViewModelTests
         Assert.Null(views.Build(null));
     });
 
-    [Fact]
-    public Task The_shared_views_draw_in_a_window() => Ui.Run(() =>
+    [Theory]
+    [InlineData("dark")]
+    [InlineData("light")]
+    public Task The_shared_views_draw_in_a_window(string themeId) => Ui.Run(() =>
     {
         var views = new ViewLocator().UseSharedViews().UseConnectViews();
         var themes = new ThemeService(Application.Current!);
-        themes.Apply("dark");
+        themes.Apply(themeId);
         var notices = new NoticeList();
-        notices.Show("Saved", "All good.", NoticeTone.Good, actionText: "Open");
+        notices.Show("Saved", "Your settings are kept for next time.", NoticeTone.Good);
+        notices.Show("Couldn't pull main", "Your branch has changes the server doesn't.", NoticeTone.Bad, actionText: "Show output");
         var flow = new ConnectFlow<FakeSession>(new ConnectOptions
         {
             ServerName = "Demo",
             Mark = "◉",
-            Presets = [new ServerPreset("Everyday", new Uri("https://home.example.test/"), "The one you use")],
+            Example = "demo.your-tailnet.ts.net",
+            Presets =
+            [
+                new ServerPreset("Everyday", new Uri("https://home.example.test/"), "The one you use"),
+                new ServerPreset("Trying things", new Uri("https://lab.example.test/"), "Where new work goes first"),
+            ],
         }, new MemoryStore(), new FakeOpener());
-        var page = new SettingsPageViewModel([new SettingsSection("Theme", new ThemeSettingsViewModel(themes, "dark", _ => null))]);
+        flow.StartAsync().GetAwaiter().GetResult();
+        var page = new SettingsPageViewModel(
+        [
+            new SettingsSection("Theme", new ThemeSettingsViewModel(themes, themeId, _ => null), "Applies at once on every window."),
+        ]);
 
-        foreach (var model in new object[] { flow, page, notices })
+        foreach (var (name, model) in new (string, object)[] { ("connect", flow), ("settings", page), ("notices", notices) })
         {
-            var window = new Window { Width = 900, Height = 700, Content = new ContentControl { Content = model } };
+            var window = new Window { Width = 900, Height = 640, Content = new ContentControl { Content = model } };
             window.DataTemplates.Add(views);
             window.Show();
             Ui.Pump();
-            Assert.NotNull(window.CaptureRenderedFrame());
+            var path = ShotPath($"{name}-{themeId}.png");
+            using (var frame = window.CaptureRenderedFrame())
+            {
+                Assert.NotNull(frame);
+                frame.Save(path);
+            }
+
             window.Close();
+            Assert.True(new FileInfo(path).Length > 5_000);
         }
     });
+
+    private static string ShotPath(string name)
+    {
+        var folder = Environment.GetEnvironmentVariable("THEME_SCREENSHOTS") is { Length: > 0 } env
+            ? env
+            : Path.Combine(AppContext.BaseDirectory, "screenshots");
+        Directory.CreateDirectory(folder);
+        return Path.Combine(folder, name);
+    }
 }

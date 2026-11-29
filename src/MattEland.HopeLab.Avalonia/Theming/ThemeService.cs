@@ -50,7 +50,7 @@ public sealed class ThemeService
     public const string System = "system";
 
     /// <summary>A key only this service adds, to find its dictionary again when the theme changes.</summary>
-    internal const string MarkerKey = "HopeLab.Theme.Id";
+    public const string MarkerKey = "HopeLab.Theme.Id";
 
     private readonly Application _app;
     private readonly ThemeServiceOptions _options;

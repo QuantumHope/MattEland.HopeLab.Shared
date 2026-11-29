@@ -20,6 +20,11 @@
   <Style Selector="TextBlock.muted">
     <Setter Property="Foreground" Value="{DynamicResource Lab.Text.Secondary}" />
   </Style>
+  <!-- Secondary text on a selected list row sits on the accent tint, so it takes the row's own text colour. -->
+  <Style Selector="ListBoxItem:selected TextBlock.muted">
+    <Setter Property="Foreground" Value="{DynamicResource Lab.Text.Primary}" />
+    <Setter Property="Opacity" Value="0.8" />
+  </Style>
   <Style Selector="TextBlock.brand">
     <Setter Property="FontFamily" Value="{DynamicResource Lab.Font.Display}" />
     <Setter Property="FontSize" Value="22" />

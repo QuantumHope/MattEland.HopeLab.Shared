@@ -1,4 +1,4 @@
-using System.Reactive;
+using Unit = System.Reactive.Unit;
 using System.Reactive.Linq;
 using MattEland.HopeLab.Avalonia.ViewModels;
 using MattEland.HopeLab.Common;
@@ -226,6 +226,7 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
     private TSession? _session;
     private TSession? _pendingSignIn;
     private Uri? _origin;
+    private Uri? _sessionOrigin;
 
     public ConnectFlow(ConnectOptions options, IServerAddressStore store, IServerOpener<TSession> opener) : base(options)
     {
@@ -276,7 +277,7 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
         IsChecking = true;
         try
         {
-            var result = await OpenAsync(saved);
+            if (await OpenAsync(saved) is not { } result) return;
             switch (result.Outcome)
             {
                 case OpenOutcome.Opened:
@@ -346,7 +347,7 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
         IsChecking = true;
         try
         {
-            var result = await OpenAsync(origin);
+            if (await OpenAsync(origin) is not { } result) return;
             if (result.Outcome is OpenOutcome.Opened or OpenOutcome.NeedsSignIn)
             {
                 Arrive(origin, result, remember: true);
@@ -373,7 +374,7 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
         IsChecking = true;
         try
         {
-            var result = await OpenAsync(saved);
+            if (await OpenAsync(saved) is not { } result) return;
             switch (result.Outcome)
             {
                 case OpenOutcome.Opened:
@@ -398,30 +399,41 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
     private void Cancel()
     {
         if (_session is null) return;
+        // A check still running belongs to the server they just backed out of, so its answer is dropped.
+        _attempt?.Cancel();
+        _origin = _sessionOrigin;
+        _pendingSignIn = default;
+        SignInProblem = null;
         ConnectProblem = null;
+        this.RaisePropertyChanged(nameof(Origin));
+        this.RaisePropertyChanged(nameof(PendingSignIn));
         Screen = ConnectScreen.Main;
     }
 
-    private async Task<OpenResult<TSession>> OpenAsync(Uri origin)
+    /// <summary>Asks the opener; null when this check was stopped or a newer one started, so its answer is stale.</summary>
+    private async Task<OpenResult<TSession>?> OpenAsync(Uri origin)
     {
         _attempt?.Cancel();
         var attempt = _attempt = new CancellationTokenSource();
+        OpenResult<TSession> result;
         try
         {
-            return await _opener.OpenAsync(origin, attempt.Token);
+            result = await _opener.OpenAsync(origin, attempt.Token);
         }
         catch (OperationCanceledException) when (attempt.IsCancellationRequested)
         {
-            return OpenResult<TSession>.Unreachable($"The check of {origin.Host} was stopped.");
+            return null;
         }
         catch (Exception e) when (e is HttpRequestException or TimeoutException or OperationCanceledException)
         {
-            return OpenResult<TSession>.Unreachable($"{Options.ServerName} at {origin.Host} couldn't be reached: {e.Message}");
+            return attempt.IsCancellationRequested ? null : OpenResult<TSession>.Unreachable($"{Options.ServerName} at {origin.Host} couldn't be reached: {e.Message}");
         }
         catch (Exception e)
         {
             return OpenResult<TSession>.Refused($"{Options.ServerName} at {origin.Host} couldn't be opened: {e.Message}");
         }
+
+        return attempt.IsCancellationRequested || !ReferenceEquals(attempt, _attempt) ? null : result;
     }
 
     private void Arrive(Uri origin, OpenResult<TSession> result, bool remember)
@@ -446,6 +458,7 @@ public sealed class ConnectFlow<TSession> : ConnectFlowViewModel
         }
 
         _session = result.Session;
+        _sessionOrigin = origin;
         _pendingSignIn = default;
         SignInProblem = null;
         this.RaisePropertyChanged(nameof(Session));
