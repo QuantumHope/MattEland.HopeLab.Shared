@@ -1,0 +1,20 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="using:MattEland.HopeLab.Avalonia.Settings"
+             x:Class="MattEland.HopeLab.Avalonia.Settings.ThemeSettingsView"
+             x:DataType="s:ThemeSettingsViewModel">
+  <StackPanel Spacing="8">
+    <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected}" MinWidth="280"
+              AutomationProperties.Name="Theme">
+      <ComboBox.ItemTemplate>
+        <DataTemplate x:DataType="s:ThemeChoice">
+          <StackPanel>
+            <TextBlock Text="{Binding Name}" />
+            <TextBlock Classes="muted small" Text="{Binding Description}" />
+          </StackPanel>
+        </DataTemplate>
+      </ComboBox.ItemTemplate>
+    </ComboBox>
+    <TextBlock Classes="error" Text="{Binding SaveProblem}" IsVisible="{Binding HasSaveProblem}" TextWrapping="Wrap" />
+  </StackPanel>
+</UserControl>

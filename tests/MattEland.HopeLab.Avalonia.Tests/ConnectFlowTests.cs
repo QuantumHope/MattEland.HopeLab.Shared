@@ -1,0 +1,277 @@
+using System.Reactive.Linq;
+using System.Reactive.Threading.Tasks;
+using MattEland.HopeLab.Avalonia.Connect;
+using MattEland.HopeLab.Common;
+
+namespace MattEland.HopeLab.Avalonia.Tests;
+
+public sealed class MemoryStore : IServerAddressStore
+{
+    public string? ServerAddress { get; set; }
+    public int Saves { get; private set; }
+    public string? SaveProblem { get; set; }
+
+    public string? Save()
+    {
+        Saves++;
+        return SaveProblem;
+    }
+}
+
+public sealed record FakeSession(Uri Origin, bool SignedIn);
+
+/// <summary>Answers each origin as told; anything not told is unreachable.</summary>
+public sealed class FakeOpener : IServerOpener<FakeSession>
+{
+    public Dictionary<string, Func<Uri, OpenResult<FakeSession>>> Answers { get; } = [];
+    public List<Uri> Tried { get; } = [];
+
+    public Task<OpenResult<FakeSession>> OpenAsync(Uri origin, CancellationToken cancellationToken)
+    {
+        Tried.Add(origin);
+        return Task.FromResult(Answers.TryGetValue(origin.ToString(), out var answer)
+            ? answer(origin)
+            : OpenResult<FakeSession>.Unreachable($"{origin.Host} didn't answer."));
+    }
+
+    public FakeOpener Opens(string origin) => Set(origin, o => OpenResult<FakeSession>.Opened(new FakeSession(o, true)));
+
+    public FakeOpener WantsSignIn(string origin) => Set(origin, o => OpenResult<FakeSession>.NeedsSignIn(new FakeSession(o, false)));
+
+    public FakeOpener Refuses(string origin) => Set(origin, _ => OpenResult<FakeSession>.Refused("That isn't a server this app can use."));
+
+    public FakeOpener Throws(string origin, Exception e) => Set(origin, _ => throw e);
+
+    private FakeOpener Set(string origin, Func<Uri, OpenResult<FakeSession>> answer)
+    {
+        Answers[origin] = answer;
+        return this;
+    }
+}
+
+public sealed class ConnectFlowTests
+{
+    private const string Home = "https://home.example.test/";
+    private const string Lab = "https://lab.example.test/";
+
+    private static ConnectOptions Options(bool offline = false, bool presets = false) => new()
+    {
+        ServerName = "Demo",
+        Example = "demo.your-tailnet.ts.net",
+        OffersOffline = offline,
+        Presets = presets ? [new ServerPreset("Everyday", new Uri(Home)), new ServerPreset("Trying things", new Uri(Lab))] : [],
+    };
+
+    private static (ConnectFlow<FakeSession> Flow, MemoryStore Store, FakeOpener Opener) Make(string? saved = null,
+        bool offline = false, bool presets = false)
+    {
+        var store = new MemoryStore { ServerAddress = saved };
+        var opener = new FakeOpener();
+        return (new ConnectFlow<FakeSession>(Options(offline, presets), store, opener), store, opener);
+    }
+
+    private static Task Run(ReactiveUI.ReactiveCommand<System.Reactive.Unit, System.Reactive.Unit> command) =>
+        command.Execute().ToTask();
+
+    [Fact]
+    public Task Nothing_saved_asks_for_a_server() => Ui.Run(async () =>
+    {
+        var (flow, _, opener) = Make();
+        await flow.StartAsync();
+        Assert.True(flow.ShowsConnect);
+        Assert.Empty(opener.Tried);
+        Assert.Equal("Connect to Demo", flow.ConnectTitle);
+        Assert.False(flow.CanCancel);
+    });
+
+    [Fact]
+    public Task A_saved_server_that_answers_opens_the_main_screens() => Ui.Run(async () =>
+    {
+        var (flow, store, opener) = Make(Home);
+        opener.Opens(Home);
+        FakeSession? opened = null;
+        flow.Opened += (s, _) => opened = s;
+        await flow.StartAsync();
+        Assert.True(flow.ShowsMain);
+        Assert.Equal(new Uri(Home), opened!.Origin);
+        Assert.Same(opened, flow.Session);
+        Assert.Equal(0, store.Saves);
+    });
+
+    [Fact]
+    public Task A_saved_server_that_is_down_asks_again_with_the_reason() => Ui.Run(async () =>
+    {
+        var (flow, _, _) = Make(Home);
+        await flow.StartAsync();
+        Assert.True(flow.ShowsConnect);
+        Assert.Equal("home.example.test didn't answer.", flow.ConnectProblem);
+        Assert.Equal(Home, flow.AddressText);
+    });
+
+    [Fact]
+    public Task With_offline_on_a_down_server_offers_to_try_again() => Ui.Run(async () =>
+    {
+        var (flow, _, opener) = Make(Home, offline: true);
+        await flow.StartAsync();
+        Assert.True(flow.ShowsOffline);
+        Assert.Equal("Demo isn't answering", flow.OfflineTitle);
+
+        opener.Opens(Home);
+        await Run(flow.RetryCommand);
+        Assert.True(flow.ShowsMain);
+    });
+
+    [Fact]
+    public Task Offline_still_sends_a_refusal_to_the_connect_screen() => Ui.Run(async () =>
+    {
+        var (flow, _, opener) = Make(Home, offline: true);
+        opener.Refuses(Home);
+        await flow.StartAsync();
+        Assert.True(flow.ShowsConnect);
+        Assert.Equal("That isn't a server this app can use.", flow.ConnectProblem);
+    });
+
+    [Fact]
+    public Task Connecting_saves_the_origin_only_once_it_answers() => Ui.Run(async () =>
+    {
+        var (flow, store, opener) = Make();
+        await flow.StartAsync();
+
+        flow.AddressText = "home.example.test/some/page";
+        await Run(flow.ConnectCommand);
+        Assert.True(flow.ShowsConnect);
+        Assert.Null(store.ServerAddress);
+
+        opener.Opens(Home);
+        await Run(flow.ConnectCommand);
+        Assert.True(flow.ShowsMain);
+        Assert.Equal(Home, store.ServerAddress);
+        Assert.Equal(1, store.Saves);
+    });
+
+    [Theory]
+    [InlineData("", "Type Demo's address, such as demo.your-tailnet.ts.net.")]
+    [InlineData("ftp://x.test", "That doesn't look like a server address. It's usually like demo.your-tailnet.ts.net.")]
+    [InlineData("https://me:pw@x.test", "Leave the name and password out of the address. Demo signs you in itself.")]
+    public Task A_bad_address_says_why_without_trying_it(string typed, string problem) => Ui.Run(async () =>
+    {
+        var (flow, _, opener) = Make();
+        await flow.StartAsync();
+        flow.AddressText = typed;
+        await Run(flow.ConnectCommand);
+        Assert.Equal(problem, flow.ConnectProblem);
+        Assert.Empty(opener.Tried);
+
+        flow.AddressText = "x";
+        Assert.Null(flow.ConnectProblem);
+    });
+
+    [Fact]
+    public Task A_save_that_fails_still_connects_and_says_so() => Ui.Run(async () =>
+    {
+        var (flow, store, opener) = Make();
+        store.SaveProblem = "Disk full.";
+        opener.Opens(Home);
+        flow.AddressText = Home;
+        await Run(flow.ConnectCommand);
+        Assert.True(flow.ShowsMain);
+        Assert.Equal("Disk full.", flow.SaveProblem);
+    });
+
+    [Fact]
+    public Task An_opener_that_throws_is_shown_not_crashed() => Ui.Run(async () =>
+    {
+        var (flow, _, opener) = Make();
+        opener.Throws(Home, new HttpRequestException("No route to host"));
+        flow.AddressText = Home;
+        await Run(flow.ConnectCommand);
+        Assert.Equal("Demo at home.example.test couldn't be reached: No route to host", flow.ConnectProblem);
+
+        opener.Throws(Home, new InvalidDataException("Not JSON"));
+        await Run(flow.ConnectCommand);
+        Assert.Equal("Demo at home.example.test couldn't be opened: Not JSON", flow.ConnectProblem);
+    });
+
+    [Fact]
+    public Task A_server_that_wants_a_sign_in_hands_over_then_opens() => Ui.Run(async () =>
+    {
+        var (flow, store, opener) = Make();
+        opener.WantsSignIn(Home);
+        flow.AddressText = Home;
+        await Run(flow.ConnectCommand);
+        Assert.True(flow.ShowsSignIn);
+        Assert.False(flow.PendingSignIn!.SignedIn);
+        Assert.Equal(Home, store.ServerAddress);
+
+        flow.SignInFailed("The browser was closed.");
+        Assert.Equal("The browser was closed.", flow.SignInProblem);
+
+        string? notice = null;
+        flow.Opened += (_, n) => notice = n;
+        flow.CompleteSignIn(new FakeSession(new Uri(Home), true), "Welcome back.");
+        Assert.True(flow.ShowsMain);
+        Assert.True(flow.Session!.SignedIn);
+        Assert.Null(flow.SignInProblem);
+        Assert.Equal("Welcome back.", notice);
+
+        flow.SignedOut();
+        Assert.True(flow.ShowsSignIn);
+        Assert.Null(flow.Session);
+    });
+
+    [Fact]
+    public Task Change_server_can_be_cancelled_back_to_the_open_screens() => Ui.Run(async () =>
+    {
+        var (flow, _, opener) = Make(Home);
+        opener.Opens(Home);
+        await flow.StartAsync();
+        flow.ShowConnect();
+        Assert.True(flow.ShowsConnect);
+        Assert.True(flow.CanCancel);
+        Assert.Equal("Change server", flow.ConnectTitle);
+        await Run(flow.CancelCommand);
+        Assert.True(flow.ShowsMain);
+    });
+
+    [Fact]
+    public Task Presets_fill_the_address_and_typing_one_picks_it() => Ui.Run(() =>
+    {
+        var (flow, _, _) = Make(presets: true);
+        Assert.Equal(3, flow.Choices.Count);
+        Assert.Equal("Everyday", flow.Choice!.Name);
+        Assert.Equal(Home, flow.AddressText);
+        Assert.False(flow.ShowsAddressBox);
+
+        flow.Choice = flow.Choices[1];
+        Assert.Equal(Lab, flow.AddressText);
+
+        flow.Choice = flow.Choices[2];
+        Assert.True(flow.ShowsAddressBox);
+        flow.AddressText = "HOME.example.test";
+        Assert.Equal("Everyday", flow.Choice!.Name);
+        flow.AddressText = "elsewhere.example.test";
+        Assert.True(flow.Choice!.IsCustom);
+    });
+
+    [Fact]
+    public Task A_saved_preset_address_selects_its_preset() => Ui.Run(() =>
+    {
+        var (flow, _, _) = Make(saved: Lab, presets: true);
+        Assert.Equal("Trying things", flow.Choice!.Name);
+        var (custom, _, _) = Make(saved: "https://other.example.test/", presets: true);
+        Assert.True(custom.Choice!.IsCustom);
+        Assert.True(custom.ShowsAddressBox);
+    });
+
+    [Fact]
+    public Task Root_only_apps_refuse_a_pasted_page() => Ui.Run(async () =>
+    {
+        var store = new MemoryStore();
+        var opener = new FakeOpener().Opens(Home);
+        var flow = new ConnectFlow<FakeSession>(new ConnectOptions { ServerName = "Demo", AddressRules = ServerAddressRules.RootOnly },
+            store, opener);
+        flow.AddressText = Home + "page";
+        await Run(flow.ConnectCommand);
+        Assert.Equal("Use the server's own address, without a page after it, such as server.your-tailnet.ts.net.", flow.ConnectProblem);
+    });
+}

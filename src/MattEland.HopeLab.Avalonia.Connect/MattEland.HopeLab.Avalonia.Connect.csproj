@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <Description>The connect flow the HopeLab apps that talk to a server share: check the saved address at start-up, ask for one on a connect screen with the app's own presets, hand over to the app's sign-in when the server asks for one, and offer to try again when a saved server can't be reached. The app supplies how a server is opened.</Description>
+    <PackageTags>$(PackageTags);avalonia;reactiveui</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MattEland.HopeLab.Avalonia\MattEland.HopeLab.Avalonia.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="ReactiveUI" />
+    <PackageReference Include="System.Reactive" />
+  </ItemGroup>
+</Project>

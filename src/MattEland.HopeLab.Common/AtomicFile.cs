@@ -20,6 +20,24 @@ public static class AtomicFile
         }
     }
 
+    /// <summary>The same as <see cref="WriteAllTextAsync"/>, for callers that can't await (a settings save on the UI thread).</summary>
+    public static void WriteAllText(string path, string contents)
+    {
+        var dir = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        Directory.CreateDirectory(dir);
+        var temp = Path.Combine(dir, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            File.WriteAllText(temp, contents);
+            File.Move(temp, path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temp))
+                File.Delete(temp);
+        }
+    }
+
     /// <summary>Restricts a file to the current user (no-op on Windows, where profile ACLs already do this).</summary>
     public static void RestrictToUser(string path)
     {

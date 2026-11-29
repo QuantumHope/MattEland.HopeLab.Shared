@@ -1,0 +1,66 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:MattEland.HopeLab.Avalonia.Connect"
+             x:Class="MattEland.HopeLab.Avalonia.Connect.Views.ConnectView"
+             x:DataType="c:ConnectFlowViewModel">
+  <!-- The starting, connect and offline screens, one at a time, with the flow as DataContext. Put it in the window
+       beside the app's own sign-in screen (ShowsSignIn) and main screens (ShowsMain). -->
+  <Panel Background="{DynamicResource Lab.Surface.Canvas}">
+    <StackPanel IsVisible="{Binding ShowsStarting}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
+      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+        <TextBlock Classes="mark" Text="{Binding Mark}" IsVisible="{Binding HasMark}" />
+        <TextBlock Classes="brand" Text="{Binding ProductName}" />
+      </StackPanel>
+      <ProgressBar IsIndeterminate="True" Width="180" />
+    </StackPanel>
+
+    <Border Classes="card connect" IsVisible="{Binding ShowsConnect}">
+      <StackPanel Spacing="14">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Classes="mark" Text="{Binding Mark}" IsVisible="{Binding HasMark}" />
+          <TextBlock Classes="brand" Text="{Binding ProductName}" />
+        </StackPanel>
+        <TextBlock Classes="h1" Text="{Binding ConnectTitle}" />
+        <TextBlock Classes="muted" Text="{Binding ConnectIntro}" TextWrapping="Wrap" />
+        <StackPanel Spacing="6" IsVisible="{Binding HasChoices}">
+          <TextBlock Classes="label" Text="Server" />
+          <ListBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Choice}" AutomationProperties.Name="Server">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="c:ServerChoice">
+                <StackPanel>
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                  <TextBlock Classes="muted small" Text="{Binding Description}" IsVisible="{Binding HasDescription}" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </StackPanel>
+        <StackPanel Spacing="6" IsVisible="{Binding ShowsAddressBox}">
+          <TextBlock Classes="label" Text="Server address" />
+          <TextBox Classes="mono" Text="{Binding AddressText}" PlaceholderText="{Binding Example}"
+                   AutomationProperties.Name="Server address" />
+        </StackPanel>
+        <TextBlock Classes="error" Text="{Binding ConnectProblem}" IsVisible="{Binding HasConnectProblem}" TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+          <Button Classes="quiet" Content="Cancel" Command="{Binding CancelCommand}" IsVisible="{Binding CanCancel}" />
+          <Button Classes="primary" Content="{Binding ConnectLabel}" Command="{Binding ConnectCommand}" IsDefault="True" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <Border Classes="card connect" IsVisible="{Binding ShowsOffline}">
+      <StackPanel Spacing="14">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Classes="mark" Text="{Binding Mark}" IsVisible="{Binding HasMark}" />
+          <TextBlock Classes="brand" Text="{Binding ProductName}" />
+        </StackPanel>
+        <TextBlock Classes="h1" Text="{Binding OfflineTitle}" TextWrapping="Wrap" />
+        <TextBlock Classes="muted" Text="{Binding OfflineText}" TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+          <Button Classes="quiet" Content="Change server" Command="{Binding ChangeServerCommand}" />
+          <Button Classes="primary" Content="{Binding RetryLabel}" Command="{Binding RetryCommand}" IsDefault="True" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </Panel>
+</UserControl>
