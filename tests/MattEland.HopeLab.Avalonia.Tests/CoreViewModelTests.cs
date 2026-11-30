@@ -2,6 +2,7 @@ using System.Reactive.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Media.Imaging;
 using MattEland.HopeLab.Avalonia.Connect;
 using MattEland.HopeLab.Avalonia.Connect.Views;
 using MattEland.HopeLab.Avalonia.Notices;
@@ -202,7 +203,7 @@ public sealed class CoreViewModelTests
             using (var frame = window.CaptureRenderedFrame())
             {
                 Assert.NotNull(frame);
-                frame.Save(path);
+                frame.Save(path, PngBitmapEncoderOptions.Default);
             }
 
             window.Close();
