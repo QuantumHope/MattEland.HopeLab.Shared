@@ -41,15 +41,95 @@ public sealed class BusySpinnerTests
         var spinner = new BusySpinner { Width = 40, Height = 40, Foreground = Brushes.Red };
         var window = new Window { Width = 60, Height = 60, Background = Brushes.White, Content = spinner };
         window.Show();
-        Ui.Pump();
+        try
+        {
+            Ui.Pump();
+            Assert.True(Reddish(window) > 0, "an active spinner draws its arc");
 
-        Assert.True(Reddish(window) > 0, "an active spinner draws its arc");
+            spinner.IsActive = false;
+            Ui.Pump();
+            await Task.Yield();
+            Assert.Equal(0, Reddish(window));
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
 
-        spinner.IsActive = false;
-        Ui.Pump();
-        await Task.Yield();
-        Assert.Equal(0, Reddish(window));
-        window.Close();
+    [Fact]
+    public Task A_line_too_thick_for_its_size_still_draws_a_ring() => Ui.Run(() =>
+    {
+        var spinner = new BusySpinner { Width = 14, Height = 14, Thickness = 40, Foreground = Brushes.Red };
+        var window = new Window { Width = 40, Height = 40, Background = Brushes.White, Content = spinner };
+        window.Show();
+        try
+        {
+            Ui.Pump();
+            Assert.True(Reddish(window) > 0, "the line is held to half the size, so the arc still shows");
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public Task It_stops_asking_for_frames_while_a_parent_hides_it_and_starts_again_when_shown() => Ui.Run(async () =>
+    {
+        var spinner = new BusySpinner();
+        var panel = new Border { Child = spinner };
+        var window = new Window { Width = 60, Height = 60, Content = panel };
+        window.Show();
+        try
+        {
+            Ui.Pump();
+            Assert.True(spinner.IsAskingForFrames);
+
+            panel.IsVisible = false;
+            await Frames();
+            Assert.False(spinner.IsAskingForFrames);
+
+            panel.IsVisible = true;
+            await Task.Delay(BusySpinner.HiddenRecheck * 2);
+            await Frames();
+            Assert.True(spinner.IsAskingForFrames);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public Task Moved_to_another_window_it_turns_there() => Ui.Run(async () =>
+    {
+        var spinner = new BusySpinner();
+        var first = new Window { Width = 60, Height = 60, Content = spinner };
+        var second = new Window { Width = 60, Height = 60 };
+        first.Show();
+        second.Show();
+        try
+        {
+            Ui.Pump();
+            Assert.True(spinner.IsAskingForFrames);
+
+            // Taken away with a frame still asked of the first window, which then closes without giving it.
+            first.Content = null;
+            first.Close();
+            Assert.False(spinner.IsAskingForFrames);
+
+            second.Content = spinner;
+            Ui.Pump();
+            Assert.True(spinner.IsAskingForFrames);
+            var before = spinner.Turn;
+            await Frames();
+            Assert.NotEqual(before, spinner.Turn);
+        }
+        finally
+        {
+            second.Close();
+        }
     });
 
     [Fact]
@@ -58,19 +138,37 @@ public sealed class BusySpinnerTests
         var spinner = new BusySpinner();
         var window = new Window { Content = spinner };
         window.Show();
-        var peer = ControlAutomationPeer.CreatePeerForElement(spinner);
+        try
+        {
+            var peer = ControlAutomationPeer.CreatePeerForElement(spinner);
 
-        Assert.Equal(AutomationControlType.ProgressBar, peer.GetAutomationControlType());
-        Assert.Equal("Busy", peer.GetName());
-        Assert.True(peer.IsControlElement());
+            Assert.Equal(AutomationControlType.ProgressBar, peer.GetAutomationControlType());
+            Assert.Equal("Busy", peer.GetName());
+            Assert.True(peer.IsControlElement());
+            Assert.Equal("Busy", AutomationProperties.GetItemStatus(spinner));
 
-        spinner.IsActive = false;
-        Assert.False(peer.IsControlElement());
+            spinner.IsActive = false;
+            Assert.False(peer.IsControlElement());
+            Assert.Equal("Done", AutomationProperties.GetItemStatus(spinner));
 
-        AutomationProperties.SetName(spinner, "Checking CORA");
-        Assert.Equal("Checking CORA", peer.GetName());
-        window.Close();
+            AutomationProperties.SetName(spinner, "Checking files");
+            Assert.Equal("Checking files", peer.GetName());
+        }
+        finally
+        {
+            window.Close();
+        }
     });
+
+    /// <summary>Lets a few rendered frames go by.</summary>
+    private static async Task Frames()
+    {
+        for (var i = 0; i < 6; i++)
+        {
+            Ui.Pump();
+            await Task.Delay(20);
+        }
+    }
 
     private static int Reddish(Window window)
     {
