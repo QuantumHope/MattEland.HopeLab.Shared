@@ -7,6 +7,7 @@ Shared .NET libraries and release tooling for the HopeLab desktop apps ([OneRing
 |---|---|
 | `MattEland.HopeLab.Common` | `Result<T>` and `Unit`, a clock abstraction (`IClock`), atomic file writes, an app's settings file (`SettingsFile`, one JSON object merged key by key), and parsing a typed server address (`ServerAddress`) |
 | `MattEland.HopeLab.Git` | The git CLI wrapper: porcelain v2 status, worktrees, merge preview, commit graph layout, fetch/pull/rebase, per-repo write lock |
+| `MattEland.HopeLab.SignIn` | Signing a desktop app in to a server whose session is a cookie: Google's sign-in for installed apps (system browser, loopback redirect, PKCE) in `GoogleDesktopSignIn`, the cookie jar and the headers such a server asks for in `CookieConnection`, and `DesktopSession`, which checks who is signed in and renews with a kept refresh token before asking for the browser. The app supplies the server's name and identity routes (`DesktopSessionOptions`) and an `ISecretStore` |
 | `MattEland.HopeLab.Updates` | Updates from GitHub releases: `latest.json`, version checks, GitHub tokens for private repos, verified downloads, in-place file swap with rollback, Debian-package installs (`AppUpdater`, `AppUpdateService`) |
 | `MattEland.HopeLab.Updates.ReactiveUI` | `UpdatesViewModel`: the check timer, banner, tray text, Settings status and token handling every app shows the same way |
 | `MattEland.HopeLab.Themes` | The shared themes for Avalonia: one resource dictionary per theme (`Lab.*` keys), `ThemeCatalog`, the faces they use, and the same themes as CSS under `css/` for web clients. Generated from [`tokens/`](tokens/README.md) |
@@ -15,7 +16,7 @@ Shared .NET libraries and release tooling for the HopeLab desktop apps ([OneRing
 | `MattEland.HopeLab.Avalonia.Connect` | The connect flow for apps that talk to a server: start-up check of the saved address, a connect screen with the app's presets, a hand-over to the app's own sign-in, and an offline screen with Try again. The app supplies an `IServerOpener` |
 | `MattEland.HopeLab.Themes.Tokens` | The theme token model: the contract, theme files, contrast and ΔE maths, and the CSS and Avalonia generators |
 
-All target .NET 10. `Common`, `Git`, `Updates` and both theme packages are NativeAOT-compatible. Versions are `<major>.<minor>.<commits on main>`, with major and minor from `Directory.Build.props`:
+All target .NET 10. `Common`, `Git`, `SignIn`, `Updates` and both theme packages are NativeAOT-compatible. Versions are `<major>.<minor>.<commits on main>`, with major and minor from `Directory.Build.props`:
 every merge to `main` publishes.
 
 | Release tooling | What it is |
@@ -73,6 +74,11 @@ keeps working across updates. Only a copy built by the release workflow (it has 
    `new ViewLocator().UseSharedViews()` (plus `.UseConnectViews()`) to `DataTemplates`, registering the app's own views
    on the same locator. An app with a server implements `IServerOpener<TSession>` and `IServerAddressStore` and puts a
    `ConnectFlow<TSession>` behind its window; its presets (server addresses) come from its own config, never from here.
+   An app that signs in to a server with Google makes a `CookieConnection` for the chosen address, a
+   `GoogleDesktopSignIn` with its own name, and a `DesktopSession` with the server's `DesktopSessionOptions`; its
+   opener returns `SessionCheck`s from `CheckAsync` and `SignInAsync`, and its secret store keeps the cookie and the
+   refresh token encrypted for the user. A module served under the server's own origin is reached with
+   `CookieConnection.CreateClient`, on the same session.
    For navigation, give a `RailViewModel` the app's places (`RailGroup`s of `RailItem`s, Settings in a group
    `AtFoot`), dock a `<nav:NavRail Mark="…" Title="…" />` left of the content, and show the screen for its `Current`.
    Each `RailItem` can take a line icon as path data on a 24 by 24 grid (open strokes, round ends);

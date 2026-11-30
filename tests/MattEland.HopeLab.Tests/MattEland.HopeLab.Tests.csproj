@@ -12,6 +12,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\MattEland.HopeLab.Common\MattEland.HopeLab.Common.csproj" />
     <ProjectReference Include="..\..\src\MattEland.HopeLab.Git\MattEland.HopeLab.Git.csproj" />
+    <ProjectReference Include="..\..\src\MattEland.HopeLab.SignIn\MattEland.HopeLab.SignIn.csproj" />
     <ProjectReference Include="..\..\src\MattEland.HopeLab.Updates\MattEland.HopeLab.Updates.csproj" />
     <ProjectReference Include="..\..\src\MattEland.HopeLab.Updates.ReactiveUI\MattEland.HopeLab.Updates.ReactiveUI.csproj" />
   </ItemGroup>
