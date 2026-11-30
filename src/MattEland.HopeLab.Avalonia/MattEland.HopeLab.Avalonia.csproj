@@ -14,4 +14,7 @@
     <PackageReference Include="ReactiveUI" />
     <PackageReference Include="System.Reactive" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MattEland.HopeLab.Avalonia.Tests" />
+  </ItemGroup>
 </Project>
