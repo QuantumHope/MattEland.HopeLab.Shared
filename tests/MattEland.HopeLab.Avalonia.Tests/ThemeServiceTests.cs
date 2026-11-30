@@ -114,12 +114,12 @@ public sealed class ThemeServiceTests
         var before = app.Styles.Count;
 
         themes.Apply("brand-night");
-        Assert.Contains(night, app.Styles);
+        Assert.Contains(app.Styles, s => ReferenceEquals(s, night));
         themes.Apply("brand-night");
         Assert.Single(app.Styles, s => ReferenceEquals(s, night));
 
         themes.Apply("dark");
-        Assert.DoesNotContain(night, app.Styles);
+        Assert.DoesNotContain(app.Styles, s => ReferenceEquals(s, night));
         Assert.Equal(before, app.Styles.Count);
     });
 

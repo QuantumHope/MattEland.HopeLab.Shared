@@ -15,7 +15,7 @@ Shared .NET libraries and release tooling for the HopeLab desktop apps ([OneRing
 | `MattEland.HopeLab.Avalonia.Connect` | The connect flow for apps that talk to a server: start-up check of the saved address, a connect screen with the app's presets, a hand-over to the app's own sign-in, and an offline screen with Try again. The app supplies an `IServerOpener` |
 | `MattEland.HopeLab.Themes.Tokens` | The theme token model: the contract, theme files, contrast and ΔE maths, and the CSS and Avalonia generators |
 
-All target .NET 10. `Common`, `Git`, `Updates` and both theme packages are NativeAOT-compatible. Versions are `0.1.<commits on main>`:
+All target .NET 10. `Common`, `Git`, `Updates` and both theme packages are NativeAOT-compatible. Versions are `<major>.<minor>.<commits on main>`, with major and minor from `Directory.Build.props`:
 every merge to `main` publishes.
 
 | Release tooling | What it is |
@@ -99,7 +99,7 @@ package source in the app (a `nuget.config` you don't commit), or temporarily sw
 
 ## Publishing
 
-Every push to `main` that passes CI packs `0.1.<commits on main>` and pushes it to nuget.org with
+Every push to `main` that passes CI packs `<major>.<minor>.<commits on main>` and pushes it to nuget.org with
 [Trusted Publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing): no API key is stored anywhere.
 The publish job gets a GitHub OIDC token, `NuGet/login` trades it for an API key that lasts an hour, and nuget.org
 accepts it because of a Trusted Publishing policy on the owning account (nuget.org → your profile → **Trusted

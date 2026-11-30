@@ -4,6 +4,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using MattEland.HopeLab.Themes.Tokens;
 
 namespace MattEland.HopeLab.Themes.Tests;
@@ -92,7 +93,7 @@ public sealed class AvaloniaThemeTests
         using (var frame = window.CaptureRenderedFrame())
         {
             Assert.NotNull(frame);
-            frame.Save(path);
+            frame.Save(path, PngBitmapEncoderOptions.Default);
         }
         window.Close();
         Assert.True(new FileInfo(path).Length > 50_000);

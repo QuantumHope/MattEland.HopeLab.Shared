@@ -4,6 +4,7 @@ using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using MattEland.HopeLab.Avalonia.Busy;
 using MattEland.HopeLab.Themes;
 
@@ -175,7 +176,7 @@ public sealed class BusySpinnerTests
         using var frame = window.CaptureRenderedFrame();
         Assert.NotNull(frame);
         using var stream = new MemoryStream();
-        frame!.Save(stream);
+        frame!.Save(stream, PngBitmapEncoderOptions.Default);
         stream.Position = 0;
         using var bitmap = SkiaSharp.SKBitmap.Decode(stream);
         var count = 0;
