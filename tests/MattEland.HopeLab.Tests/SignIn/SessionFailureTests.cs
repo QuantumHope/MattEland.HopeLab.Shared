@@ -203,6 +203,7 @@ public sealed class SessionFailureTests
         session.Connection.Cookies.Add(Origin, new Cookie(".AspNetCore.Cookies", "session-1", "/", Origin.Host));
         await session.CheckAsync(CancellationToken.None);
         Assert.NotNull(session.Person);
+        secrets.Stuck = true;
 
         var problem = await session.SignOutAsync(CancellationToken.None);
 
@@ -217,12 +218,38 @@ public sealed class SessionFailureTests
     [Fact]
     public async Task SigningOutSaysWhenTheRefreshTokenCantBeRemoved()
     {
-        var (session, _, _, _) = Make(s => s.On("POST", "/identity/logout", HttpStatusCode.NoContent), secrets: new FailingSecretStore());
+        var (session, _, _, _) = Make(s => s.On("POST", "/identity/logout", HttpStatusCode.NoContent), secrets: new RefreshStuckStore());
 
         var problem = await session.SignOutAsync(CancellationToken.None);
 
-        Assert.Equal("Signed out, but the sign-in couldn't be removed from this computer: The disk is read-only.", problem);
+        Assert.Equal("Signed out, but the sign-in couldn't be removed from this computer: The refresh token is locked.", problem);
         Assert.Equal(SessionState.SignInNeeded, session.LastState);
+    }
+
+    [Fact]
+    public async Task ASignOutCancelledBeforeGoogleHadTheRevokeKeepsTheRefreshTokenToRevokeLater()
+    {
+        using var cancel = new CancellationTokenSource();
+        var (session, _, _, secrets) = Make(s => s.On("POST", "/identity/logout", HttpStatusCode.NoContent),
+            google: new CancelsOnRevoke(cancel));
+        secrets.Write(Refresh, "refresh-1");
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => session.SignOutAsync(cancel.Token));
+
+        Assert.Equal("refresh-1", secrets.Read(Refresh));
+        Assert.Null(session.Person);
+        Assert.Equal(SessionState.SignInNeeded, session.LastState);
+    }
+
+    /// <summary>Google, with the caller giving up while the revoke is on its way.</summary>
+    private sealed class CancelsOnRevoke(CancellationTokenSource cancel) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            cancel.Cancel();
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+        }
     }
 
     [Fact]
@@ -270,13 +297,44 @@ public sealed class SessionFailureTests
 
         public string? Read(string name) => _inner.Read(name);
 
-        public void Write(string name, string value) => _inner.Write(name, value);
+        /// <summary>Once set, the kept cookies can be neither removed nor overwritten.</summary>
+        public bool Stuck { get; set; }
+
+        public void Write(string name, string value)
+        {
+            if (Stuck && name.StartsWith("cookies:", StringComparison.Ordinal))
+            {
+                throw new IOException("The disk is read-only.");
+            }
+
+            _inner.Write(name, value);
+        }
 
         public void Delete(string name)
         {
             if (name.StartsWith("cookies:", StringComparison.Ordinal))
             {
                 throw new IOException("The file is in use.");
+            }
+
+            _inner.Delete(name);
+        }
+    }
+
+    /// <summary>Everything works but removing the Google refresh token.</summary>
+    private sealed class RefreshStuckStore : ISecretStore
+    {
+        private readonly MemorySecretStore _inner = new();
+
+        public string? Read(string name) => _inner.Read(name);
+
+        public void Write(string name, string value) => _inner.Write(name, value);
+
+        public void Delete(string name)
+        {
+            if (name.StartsWith("google-refresh:", StringComparison.Ordinal))
+            {
+                throw new IOException("The refresh token is locked.");
             }
 
             _inner.Delete(name);

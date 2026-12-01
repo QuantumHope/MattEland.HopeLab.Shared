@@ -113,6 +113,7 @@ public sealed class DesktopSession(
         }
 
         string? leftBehind = null;
+        var revokeCancelled = false;
         try
         {
             try
@@ -127,19 +128,31 @@ public sealed class DesktopSession(
             if (ReadRefreshToken() is { } refresh)
             {
                 // Signed out here means signed out at Google too, so a copied secrets file can't sign back in.
-                await google.RevokeAsync(refresh, cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await google.RevokeAsync(refresh, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    revokeCancelled = true;
+                    throw;
+                }
             }
         }
         finally
         {
-            // Whatever failed above, the refresh token and who is signed in are still dropped.
-            try
+            // Whatever failed above, who is signed in is still dropped, and so is the refresh token, unless the
+            // revoke was cancelled before Google had it: kept, a later sign-out can still revoke it.
+            if (!revokeCancelled)
             {
-                secrets.Delete(RefreshSecret);
-            }
-            catch (Exception e) when (IsStoreFailure(e))
-            {
-                leftBehind ??= e.Message;
+                try
+                {
+                    secrets.Delete(RefreshSecret);
+                }
+                catch (Exception e) when (IsStoreFailure(e))
+                {
+                    leftBehind ??= e.Message;
+                }
             }
 
             Identity = null;

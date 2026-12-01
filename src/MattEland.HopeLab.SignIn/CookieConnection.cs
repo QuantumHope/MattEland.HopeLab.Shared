@@ -70,10 +70,15 @@ public sealed class CookieConnection : IDisposable, ISessionKeeper
     /// The cookies a web view needs to be this session: every cookie this server's host is sent, whatever its path,
     /// not only those for the root.
     /// </summary>
-    public IReadOnlyList<Cookie> SessionCookies() => Cookies.GetAllCookies().Where(AppliesToOrigin).ToList();
+    /// <remarks>
+    /// <see cref="CookieContainer.GetAllCookies"/> keeps expired and forgotten cookies until a request prunes them,
+    /// so they are left out here.
+    /// </remarks>
+    public IReadOnlyList<Cookie> SessionCookies() =>
+        Cookies.GetAllCookies().Where(c => !c.Expired && AppliesToOrigin(c)).ToList();
 
     /// <summary>Whether a session cookie is held; says nothing about whether the server still honours it.</summary>
-    public bool HasSession => SessionCookies().Any(c => !c.Expired && c.Name.StartsWith(SessionCookiePrefix, StringComparison.Ordinal));
+    public bool HasSession => SessionCookies().Any(c => c.Name.StartsWith(SessionCookiePrefix, StringComparison.Ordinal));
 
     private bool AppliesToOrigin(Cookie cookie)
     {
@@ -132,8 +137,9 @@ public sealed class CookieConnection : IDisposable, ISessionKeeper
     }
 
     /// <summary>
-    /// Drops the session here: the cookies in memory and the kept copy. The cookies in memory are always dropped;
-    /// if the kept copy can't be removed, the store's exception is thrown after that.
+    /// Drops the session here: the cookies in memory and the kept copy. The cookies in memory are always dropped.
+    /// A kept copy that can't be removed is emptied instead, so the next start doesn't sign back in; if it can't be
+    /// emptied either, the store's exception is thrown.
     /// </summary>
     public void Forget()
     {
@@ -145,7 +151,21 @@ public sealed class CookieConnection : IDisposable, ISessionKeeper
                 cookie.Expired = true;
             }
 
-            _secrets.Delete(SecretName);
+            try
+            {
+                _secrets.Delete(SecretName);
+            }
+            catch (Exception e) when (IsStoreFailure(e))
+            {
+                try
+                {
+                    _secrets.Write(SecretName, "[]");
+                }
+                catch (Exception emptying) when (IsStoreFailure(emptying))
+                {
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e);
+                }
+            }
         }
     }
 
@@ -194,24 +214,21 @@ public sealed class CookieConnection : IDisposable, ISessionKeeper
 
         try
         {
-            foreach (var c in JsonSerializer.Deserialize(text, SignInJson.Default.ListStoredCookie) ?? [])
-            {
-                if (c.ExpiresUtc is { } expires && expires <= DateTime.UtcNow)
-                {
-                    continue;
-                }
+            var kept = (JsonSerializer.Deserialize(text, SignInJson.Default.ListStoredCookie) ?? [])
+                .Where(c => c.ExpiresUtc is not { } expires || expires > DateTime.UtcNow)
+                .ToList();
 
-                // A host-only cookie is added without a domain, so the container scopes it to this host as the
-                // server set it; naming the domain would widen it to every subdomain. A copy kept before HostOnly
-                // was recorded is host-only when its domain is this host, as a cookie the server set without a
-                // Domain attribute always is.
-                var hostOnly = c.HostOnly ?? (!c.Domain.StartsWith('.')
-                                              && c.Domain.Equals(Origin.Host, StringComparison.OrdinalIgnoreCase));
-                var cookie = hostOnly ? new Cookie(c.Name, c.Value, c.Path) : new Cookie(c.Name, c.Value, c.Path, c.Domain);
-                cookie.Secure = c.Secure;
-                cookie.HttpOnly = c.HttpOnly;
-                cookie.Expires = c.ExpiresUtc ?? DateTime.MinValue;
-                Cookies.Add(new Uri(Origin, c.Path), cookie);
+            // Tried in a scratch jar first, so a copy that is only partly good restores nothing rather than half a
+            // session.
+            var scratch = new CookieContainer();
+            foreach (var c in kept)
+            {
+                scratch.Add(new Uri(Origin, c.Path), ToCookie(c));
+            }
+
+            foreach (var c in kept)
+            {
+                Cookies.Add(new Uri(Origin, c.Path), ToCookie(c));
             }
         }
         catch (Exception e) when (e is JsonException or CookieException or UriFormatException)
@@ -222,10 +239,26 @@ public sealed class CookieConnection : IDisposable, ISessionKeeper
             {
                 _secrets.Delete(SecretName);
             }
-            catch (Exception deleteFailure) when (deleteFailure is IOException or UnauthorizedAccessException
-                                                       or System.Security.Cryptography.CryptographicException)
+            catch (Exception deleteFailure) when (IsStoreFailure(deleteFailure))
             {
             }
         }
     }
+
+    private Cookie ToCookie(StoredCookie c)
+    {
+        // A host-only cookie is added without a domain, so the container scopes it to this host as the server set it;
+        // naming the domain would widen it to every subdomain. A copy kept before HostOnly was recorded is host-only
+        // when its domain is this host, as a cookie the server set without a Domain attribute always is.
+        var hostOnly = c.HostOnly ?? (!c.Domain.StartsWith('.')
+                                      && c.Domain.Equals(Origin.Host, StringComparison.OrdinalIgnoreCase));
+        var cookie = hostOnly ? new Cookie(c.Name, c.Value, c.Path) : new Cookie(c.Name, c.Value, c.Path, c.Domain);
+        cookie.Secure = c.Secure;
+        cookie.HttpOnly = c.HttpOnly;
+        cookie.Expires = c.ExpiresUtc ?? DateTime.MinValue;
+        return cookie;
+    }
+
+    private static bool IsStoreFailure(Exception e) =>
+        e is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException;
 }

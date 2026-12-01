@@ -117,6 +117,8 @@ public sealed class ConnectionTests
 
         second.Forget();
 
+        // Before any request prunes them: a web view copying the session gets nothing forgotten.
+        Assert.Empty(second.SessionCookies());
         Assert.False(second.HasSession);
         Assert.Equal("", second.Cookies.GetCookieHeader(new Uri(Origin, "api/me")));
         using var third = new CookieConnection(Origin, secrets, new FakeServer());
@@ -132,14 +134,55 @@ public sealed class ConnectionTests
     }
 
     [Fact]
-    public void ForgettingWhenTheCopyCantBeRemovedStillDropsTheSessionAndSaysSo()
+    public void ForgettingWhenTheCopyCantBeRemovedEmptiesItSoTheNextStartIsSignedOut()
     {
         var secrets = new UndeletableStore(null);
-        using var connection = new CookieConnection(Origin, secrets, new FakeServer());
+        using (var connection = new CookieConnection(Origin, secrets, new FakeServer()))
+        {
+            connection.Cookies.Add(Origin, new Cookie(".AspNetCore.Cookies", "session-1", "/", Origin.Host));
+            Assert.Null(connection.Save());
+
+            connection.Forget();
+            Assert.False(connection.HasSession);
+        }
+
+        using var next = new CookieConnection(Origin, secrets, new FakeServer());
+        Assert.False(next.HasSession);
+    }
+
+    [Fact]
+    public void ForgettingWhenTheCopyCantBeRemovedOrEmptiedStillDropsTheSessionAndSaysSo()
+    {
+        using var connection = new CookieConnection(Origin, new ReadOnlyStore(), new FakeServer());
         connection.Cookies.Add(Origin, new Cookie(".AspNetCore.Cookies", "session-1", "/", Origin.Host));
 
-        Assert.Throws<IOException>(connection.Forget);
+        var thrown = Assert.Throws<IOException>(connection.Forget);
+        Assert.Equal("The file is in use.", thrown.Message);
         Assert.False(connection.HasSession);
+    }
+
+    [Fact]
+    public void ACopyThatIsOnlyPartlyGoodRestoresNothing()
+    {
+        // The second cookie names a domain this server can't set, so the container refuses it.
+        const string kept = """
+            [{"Name":".AspNetCore.Cookies","Value":"chunks-2","Path":"/","Domain":"server.example.test","Secure":true,"HttpOnly":true,"ExpiresUtc":null,"HostOnly":true},
+             {"Name":".AspNetCore.CookiesC1","Value":"part","Path":"/","Domain":".elsewhere.test","Secure":true,"HttpOnly":true,"ExpiresUtc":null,"HostOnly":false}]
+            """;
+        using var connection = new CookieConnection(Origin, new UndeletableStore(kept), new FakeServer());
+
+        Assert.False(connection.HasSession);
+        Assert.Empty(connection.SessionCookies());
+    }
+
+    /// <summary>Can neither remove nor overwrite anything.</summary>
+    private sealed class ReadOnlyStore : ISecretStore
+    {
+        public string? Read(string name) => null;
+
+        public void Write(string name, string value) => throw new IOException("The disk is read-only.");
+
+        public void Delete(string name) => throw new IOException("The file is in use.");
     }
 
     /// <summary>Reads back what it was given; can't remove anything.</summary>
