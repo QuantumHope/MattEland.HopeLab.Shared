@@ -7,7 +7,7 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <!-- Major and minor. CI sets the patch to the number of commits on main, so every merge publishes a higher version
          (MattEland.HopeLab.*.<major>.<minor>.<n>); bump these by hand for a breaking change. -->
-    <Version>0.3.0</Version>
+    <Version>0.4.0</Version>
   </PropertyGroup>
 
   <!-- NuGet metadata, the same for every package. -->

@@ -96,8 +96,12 @@ public sealed class DesktopSession(
     public async Task<SessionCheck> SignInAsync(CancellationToken cancellationToken = default) =>
         Remember(await SignInCoreAsync(cancellationToken).ConfigureAwait(false));
 
-    /// <summary>Signs out on the server, and forgets the cookie and the refresh token here.</summary>
-    public async Task SignOutAsync(CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Signs out on the server, and forgets the cookie and the refresh token here. Returns null when both are gone
+    /// from this computer, or a sentence saying what couldn't be removed: the session is signed out either way, but
+    /// a kept copy left behind is still on disk.
+    /// </summary>
+    public async Task<string?> SignOutAsync(CancellationToken cancellationToken = default)
     {
         try
         {
@@ -108,17 +112,57 @@ public sealed class DesktopSession(
             // Signed out here regardless; a server that missed it holds a cookie nobody has.
         }
 
-        connection.Forget();
-        if (ReadRefreshToken() is { } refresh)
+        string? leftBehind = null;
+        var revokeCancelled = false;
+        try
         {
-            // Signed out here means signed out at Google too, so a copied secrets file can't sign back in.
-            await google.RevokeAsync(refresh, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                connection.Forget();
+            }
+            catch (Exception e) when (IsStoreFailure(e))
+            {
+                leftBehind = e.Message;
+            }
+
+            if (ReadRefreshToken() is { } refresh)
+            {
+                // Signed out here means signed out at Google too, so a copied secrets file can't sign back in.
+                try
+                {
+                    await google.RevokeAsync(refresh, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    revokeCancelled = true;
+                    throw;
+                }
+            }
+        }
+        finally
+        {
+            // Whatever failed above, who is signed in is still dropped, and so is the refresh token, unless the
+            // revoke was cancelled before Google had it: kept, a later sign-out can still revoke it.
+            if (!revokeCancelled)
+            {
+                try
+                {
+                    secrets.Delete(RefreshSecret);
+                }
+                catch (Exception e) when (IsStoreFailure(e))
+                {
+                    leftBehind ??= e.Message;
+                }
+            }
+
+            Identity = null;
+            Person = null;
+            LastState = SessionState.SignInNeeded;
         }
 
-        ForgetRefreshToken();
-        Identity = null;
-        Person = null;
-        LastState = SessionState.SignInNeeded;
+        return leftBehind is null
+            ? null
+            : $"Signed out, but the sign-in couldn't be removed from this computer: {leftBehind}";
     }
 
     private SessionCheck Remember(SessionCheck check)

@@ -66,11 +66,53 @@ public sealed class CookieConnection : IDisposable, ISessionKeeper
         Timeout = TimeSpan.FromSeconds(30),
     };
 
-    /// <summary>The cookies a web view needs to be this session.</summary>
-    public IReadOnlyList<Cookie> SessionCookies() => Cookies.GetCookies(Origin).Cast<Cookie>().ToList();
+    /// <summary>
+    /// The cookies a web view needs to be this session: every cookie this server's host is sent, whatever its path,
+    /// not only those for the root.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="CookieContainer.GetAllCookies"/> keeps expired and forgotten cookies until a request prunes them,
+    /// so they are left out here.
+    /// </remarks>
+    public IReadOnlyList<Cookie> SessionCookies() =>
+        Cookies.GetAllCookies().Where(c => !c.Expired && AppliesToOrigin(c)).ToList();
 
     /// <summary>Whether a session cookie is held; says nothing about whether the server still honours it.</summary>
     public bool HasSession => SessionCookies().Any(c => c.Name.StartsWith(SessionCookiePrefix, StringComparison.Ordinal));
+
+    // Whether the container would send this cookie to this server at the cookie's own path. Asking the container,
+    // rather than comparing domains, leaves out a host-only cookie for a parent domain that shares the jar.
+    private bool AppliesToOrigin(Cookie cookie)
+    {
+        try
+        {
+            return Cookies.GetCookies(AtPath(cookie.Path)).Cast<Cookie>()
+                .Any(c => c.Name == cookie.Name && c.Path == cookie.Path && c.Domain == cookie.Domain);
+        }
+        catch (UriFormatException)
+        {
+            return false;
+        }
+    }
+
+    // This server with only its path changed: a cookie path such as "//api" read as a relative URI would change the host.
+    private Uri AtPath(string path) => new UriBuilder(Origin) { Path = path, Query = "", Fragment = "" }.Uri;
+
+    // CookieContainer doesn't say whether a cookie was set without a Domain attribute, so ask it whether a
+    // subdomain of this host would be sent the cookie: only one with a Domain attribute is.
+    private bool IsHostOnly(Cookie cookie)
+    {
+        try
+        {
+            var probe = new UriBuilder(Origin) { Host = "host-only-probe." + Origin.Host, Path = cookie.Path }.Uri;
+            return !Cookies.GetCookies(probe).Cast<Cookie>()
+                .Any(c => c.Name == cookie.Name && c.Path == cookie.Path && c.Domain == cookie.Domain);
+        }
+        catch (UriFormatException)
+        {
+            return true;
+        }
+    }
 
     /// <summary>Keeps the cookies for next time. Returns why it couldn't, or null.</summary>
     public string? Save()
@@ -88,7 +130,7 @@ public sealed class CookieConnection : IDisposable, ISessionKeeper
             var stored = SessionCookies()
                 .Where(c => !c.Expired)
                 .Select(c => new StoredCookie(c.Name, c.Value, c.Path, c.Domain, c.Secure, c.HttpOnly,
-                    c.Expires == DateTime.MinValue ? null : c.Expires.ToUniversalTime()))
+                    c.Expires == DateTime.MinValue ? null : c.Expires.ToUniversalTime(), IsHostOnly(c)))
                 .ToList();
             _secrets.Write(SecretName, JsonSerializer.Serialize(stored, SignInJson.Default.ListStoredCookie));
             return null;
@@ -99,7 +141,11 @@ public sealed class CookieConnection : IDisposable, ISessionKeeper
         }
     }
 
-    /// <summary>Drops the session here: the cookies in memory and the kept copy.</summary>
+    /// <summary>
+    /// Drops the session here: the cookies in memory and the kept copy. The cookies in memory are always dropped.
+    /// A kept copy that can't be removed is emptied instead, so the next start doesn't sign back in; if it can't be
+    /// emptied either, the store's exception is thrown.
+    /// </summary>
     public void Forget()
     {
         lock (_gate)
@@ -110,7 +156,21 @@ public sealed class CookieConnection : IDisposable, ISessionKeeper
                 cookie.Expired = true;
             }
 
-            _secrets.Delete(SecretName);
+            try
+            {
+                _secrets.Delete(SecretName);
+            }
+            catch (Exception e) when (IsStoreFailure(e))
+            {
+                try
+                {
+                    _secrets.Write(SecretName, "[]");
+                }
+                catch (Exception emptying) when (IsStoreFailure(emptying))
+                {
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e);
+                }
+            }
         }
     }
 
@@ -159,25 +219,57 @@ public sealed class CookieConnection : IDisposable, ISessionKeeper
 
         try
         {
-            foreach (var c in JsonSerializer.Deserialize(text, SignInJson.Default.ListStoredCookie) ?? [])
-            {
-                if (c.ExpiresUtc is { } expires && expires <= DateTime.UtcNow)
-                {
-                    continue;
-                }
+            var kept = (JsonSerializer.Deserialize(text, SignInJson.Default.ListStoredCookie) ?? [])
+                .Where(c => c.ExpiresUtc is not { } expires || expires > DateTime.UtcNow)
+                .ToList();
 
-                Cookies.Add(Origin, new Cookie(c.Name, c.Value, c.Path, c.Domain)
-                {
-                    Secure = c.Secure,
-                    HttpOnly = c.HttpOnly,
-                    Expires = c.ExpiresUtc ?? DateTime.MinValue,
-                });
+            // Tried in a scratch jar first, so a copy that is only partly good restores nothing rather than half a
+            // session.
+            var scratch = new CookieContainer();
+            foreach (var c in kept)
+            {
+                scratch.Add(AtPath(c.Path), ToCookie(c));
+            }
+
+            foreach (var c in kept)
+            {
+                Cookies.Add(AtPath(c.Path), ToCookie(c));
             }
         }
-        catch (Exception e) when (e is JsonException or CookieException)
+        catch (Exception e) when (e is JsonException or CookieException or UriFormatException)
         {
-            // A kept copy from an older build, or a damaged one: sign in again rather than fail.
-            _secrets.Delete(SecretName);
+            // A kept copy from an older build, or a damaged one: sign in again rather than fail. Removing it is
+            // best-effort, so a store that can't delete it leaves the connection signed out, not unconstructed.
+            try
+            {
+                _secrets.Delete(SecretName);
+            }
+            catch (Exception deleteFailure) when (IsStoreFailure(deleteFailure))
+            {
+            }
         }
     }
+
+    private Cookie ToCookie(StoredCookie c)
+    {
+        // The JSON can be well-formed and still incomplete; treat that as a damaged copy.
+        if (c.Name is null || c.Value is null || c.Path is null || c.Domain is null)
+        {
+            throw new JsonException("A kept cookie is missing its name, value, path or domain.");
+        }
+
+        // A host-only cookie is added without a domain, so the container scopes it to this host as the server set it;
+        // naming the domain would widen it to every subdomain. A copy kept before HostOnly was recorded is host-only
+        // when its domain is this host, as a cookie the server set without a Domain attribute always is.
+        var hostOnly = c.HostOnly ?? (!c.Domain.StartsWith('.')
+                                      && c.Domain.Equals(Origin.Host, StringComparison.OrdinalIgnoreCase));
+        var cookie = hostOnly ? new Cookie(c.Name, c.Value, c.Path) : new Cookie(c.Name, c.Value, c.Path, c.Domain);
+        cookie.Secure = c.Secure;
+        cookie.HttpOnly = c.HttpOnly;
+        cookie.Expires = c.ExpiresUtc ?? DateTime.MinValue;
+        return cookie;
+    }
+
+    private static bool IsStoreFailure(Exception e) =>
+        e is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException;
 }

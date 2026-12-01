@@ -26,6 +26,26 @@ public sealed class FileSecretStoreTests : IDisposable
     }
 
     [Fact]
+    public void RemovingWhatWasNeverKeptIsFine()
+    {
+        var store = new FileSecretStore(_folder, "Example secrets");
+
+        store.Delete("cookies:https://example.test");
+    }
+
+    [Fact]
+    public void ASecretThatCantBeRemovedSaysSo()
+    {
+        var store = new FileSecretStore(_folder, "Example secrets");
+        // Something that isn't a file where the secret is kept: File.Delete refuses it on every platform.
+        Directory.CreateDirectory(store.PathFor("cookies:https://example.test"));
+
+        var failure = Record.Exception(() => store.Delete("cookies:https://example.test"));
+
+        Assert.True(failure is IOException or UnauthorizedAccessException, failure?.GetType().Name ?? "nothing thrown");
+    }
+
+    [Fact]
     public void ASecretsFileNameDoesNotSayWhichServerItIsFor()
     {
         var store = new FileSecretStore(_folder, "Example secrets");

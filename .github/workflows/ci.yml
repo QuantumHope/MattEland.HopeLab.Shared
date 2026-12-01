@@ -63,7 +63,7 @@ jobs:
         run: |
           cfg=installers/examples/hopelab-app.json
           python3 installers/release/hopelab_release.py env "$cfg"
-          v=$(python3 installers/release/hopelab_release.py version "$cfg" 42); echo "version $v"; [ "$v" = "0.3.42" ]
+          v=$(python3 installers/release/hopelab_release.py version "$cfg" 42); echo "version $v"; [ "$v" = "0.4.42" ]
           pub=$(mktemp -d); mkdir -p "$pub"
           printf '#!/bin/sh\necho demo\n' > "$pub/Demo"; chmod +x "$pub/Demo"; cp "$pub/Demo" "$pub/demo-cli"
           python3 installers/release/hopelab_release.py stamp "$cfg" 0.1.42 linux-x64 o/r abc "$pub"

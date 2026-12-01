@@ -11,6 +11,7 @@ public interface ISecretStore
 
     void Write(string name, string value);
 
+    /// <summary>Removes what is kept under <paramref name="name"/>; nothing kept is not an error, but a removal that fails throws.</summary>
     void Delete(string name);
 }
 

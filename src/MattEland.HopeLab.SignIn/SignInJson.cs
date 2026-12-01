@@ -12,8 +12,12 @@ public sealed record DesktopClient(string ClientId, string? ClientSecret);
 
 internal sealed record IdTokenBody(string IdToken);
 
-/// <summary>A cookie as the secret store keeps it between runs.</summary>
-internal sealed record StoredCookie(string Name, string Value, string Path, string Domain, bool Secure, bool HttpOnly, DateTime? ExpiresUtc);
+/// <summary>
+/// A cookie as the secret store keeps it between runs. <see cref="HostOnly"/> is whether it was set without a
+/// Domain attribute, so it goes back to this host alone; copies kept before it was recorded have none.
+/// </summary>
+internal sealed record StoredCookie(string Name, string Value, string Path, string Domain, bool Secure, bool HttpOnly, DateTime? ExpiresUtc,
+    bool? HostOnly = null);
 
 [JsonSourceGenerationOptions(System.Text.Json.JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(TokenResponse))]
