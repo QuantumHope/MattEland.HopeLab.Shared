@@ -175,6 +175,36 @@ public sealed class ConnectionTests
         Assert.Empty(connection.SessionCookies());
     }
 
+    [Fact]
+    public void AHostOnlyCookieForTheParentDomainIsNotPartOfThisSession()
+    {
+        using var connection = new CookieConnection(Origin, new MemorySecretStore(), new FakeServer());
+        connection.Cookies.Add(new Uri("https://example.test/"), new Cookie(".AspNetCore.Cookies", "parent", "/"));
+        connection.Cookies.Add(Origin, new Cookie("theme", "dark", "/"));
+
+        Assert.Equal(["theme"], connection.SessionCookies().Select(c => c.Name));
+        Assert.False(connection.HasSession);
+    }
+
+    [Fact]
+    public void ACookieOnAPathThatLooksLikeAHostIsRestoredForThisServer()
+    {
+        const string kept = """
+            [{"Name":".AspNetCore.Cookies","Value":"session-1","Path":"//api","Domain":"server.example.test","Secure":true,"HttpOnly":true,"ExpiresUtc":null,"HostOnly":true}]
+            """;
+        using var connection = new CookieConnection(Origin, new UndeletableStore(kept), new FakeServer());
+
+        Assert.True(connection.HasSession);
+    }
+
+    [Fact]
+    public void AnIncompleteCopyOpensSignedOut()
+    {
+        using var connection = new CookieConnection(Origin, new UndeletableStore("[{}]"), new FakeServer());
+
+        Assert.False(connection.HasSession);
+    }
+
     /// <summary>Can neither remove nor overwrite anything.</summary>
     private sealed class ReadOnlyStore : ISecretStore
     {

@@ -80,18 +80,23 @@ public sealed class CookieConnection : IDisposable, ISessionKeeper
     /// <summary>Whether a session cookie is held; says nothing about whether the server still honours it.</summary>
     public bool HasSession => SessionCookies().Any(c => c.Name.StartsWith(SessionCookiePrefix, StringComparison.Ordinal));
 
+    // Whether the container would send this cookie to this server at the cookie's own path. Asking the container,
+    // rather than comparing domains, leaves out a host-only cookie for a parent domain that shares the jar.
     private bool AppliesToOrigin(Cookie cookie)
     {
-        if (cookie.Secure && Origin.Scheme != Uri.UriSchemeHttps)
+        try
+        {
+            return Cookies.GetCookies(AtPath(cookie.Path)).Cast<Cookie>()
+                .Any(c => c.Name == cookie.Name && c.Path == cookie.Path && c.Domain == cookie.Domain);
+        }
+        catch (UriFormatException)
         {
             return false;
         }
-
-        var host = Origin.Host;
-        var domain = cookie.Domain.TrimStart('.');
-        return host.Equals(domain, StringComparison.OrdinalIgnoreCase)
-               || host.EndsWith("." + domain, StringComparison.OrdinalIgnoreCase);
     }
+
+    // This server with only its path changed: a cookie path such as "//api" read as a relative URI would change the host.
+    private Uri AtPath(string path) => new UriBuilder(Origin) { Path = path, Query = "", Fragment = "" }.Uri;
 
     // CookieContainer doesn't say whether a cookie was set without a Domain attribute, so ask it whether a
     // subdomain of this host would be sent the cookie: only one with a Domain attribute is.
@@ -223,12 +228,12 @@ public sealed class CookieConnection : IDisposable, ISessionKeeper
             var scratch = new CookieContainer();
             foreach (var c in kept)
             {
-                scratch.Add(new Uri(Origin, c.Path), ToCookie(c));
+                scratch.Add(AtPath(c.Path), ToCookie(c));
             }
 
             foreach (var c in kept)
             {
-                Cookies.Add(new Uri(Origin, c.Path), ToCookie(c));
+                Cookies.Add(AtPath(c.Path), ToCookie(c));
             }
         }
         catch (Exception e) when (e is JsonException or CookieException or UriFormatException)
@@ -247,6 +252,12 @@ public sealed class CookieConnection : IDisposable, ISessionKeeper
 
     private Cookie ToCookie(StoredCookie c)
     {
+        // The JSON can be well-formed and still incomplete; treat that as a damaged copy.
+        if (c.Name is null || c.Value is null || c.Path is null || c.Domain is null)
+        {
+            throw new JsonException("A kept cookie is missing its name, value, path or domain.");
+        }
+
         // A host-only cookie is added without a domain, so the container scopes it to this host as the server set it;
         // naming the domain would widen it to every subdomain. A copy kept before HostOnly was recorded is host-only
         // when its domain is this host, as a cookie the server set without a Domain attribute always is.
