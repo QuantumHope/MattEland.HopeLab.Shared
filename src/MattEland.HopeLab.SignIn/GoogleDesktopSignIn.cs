@@ -159,6 +159,8 @@ public sealed class GoogleDesktopSignIn(HttpClient http, Func<Uri, Task> openBro
         }
     }
 
+    /// <param name="listener">The loopback listener Google sends the browser back to.</param>
+    /// <param name="state">The value the answer must carry, so a stray request can't pass as Google's.</param>
     /// <param name="cancellationToken">The wait: the caller's token, with <see cref="Wait"/> on it.</param>
     /// <param name="callerToken">The caller's own token, so their cancel comes back as one rather than as a failure.</param>
     private async Task<string> ReceiveCodeAsync(HttpListener listener, string state, CancellationToken cancellationToken, CancellationToken callerToken)

@@ -16,6 +16,10 @@ namespace MattEland.HopeLab.SignIn;
 /// into a web view, and so a redirect is never followed with the session on it.</item>
 /// </list>
 /// </summary>
+/// <param name="cookies">The jar that holds the session cookie.</param>
+/// <param name="sessionCookiePrefix">The start of the session cookie's name, so other cookies don't count as a session.</param>
+/// <param name="inner">The handler that does the sending.</param>
+/// <param name="sessionCookieChanged">Called when a response brings a new session cookie.</param>
 /// <param name="session">
 /// When set, the connection that owns the session: a session cookie arriving on a response is taken only if the
 /// session hasn't been forgotten since the request went out, and is kept for next time by it.
