@@ -174,7 +174,7 @@ public sealed class SessionFailureTests
         secrets.Write(Refresh, "refresh-1");
         google.On("POST", "/revoke", HttpStatusCode.OK);
 
-        await session.SignOutAsync(CancellationToken.None);
+        Assert.Null(await session.SignOutAsync(CancellationToken.None));
 
         Assert.Equal("token=refresh-1", google.Bodies.Single());
         Assert.Null(secrets.Read(Refresh));
@@ -186,9 +186,43 @@ public sealed class SessionFailureTests
         var (session, _, _, secrets) = Make(s => s.On("POST", "/identity/logout", HttpStatusCode.NoContent), google: new NoServer());
         secrets.Write(Refresh, "refresh-1");
 
-        await session.SignOutAsync(CancellationToken.None);
+        Assert.Null(await session.SignOutAsync(CancellationToken.None));
 
         Assert.Null(secrets.Read(Refresh));
+    }
+
+    [Fact]
+    public async Task SigningOutWhenTheCookieCantBeRemovedStillRevokesAndForgetsEverythingElse()
+    {
+        var secrets = new CookiesStuckStore();
+        var (session, _, google, _) = Make(s => s
+            .On("GET", "/identity/me", HttpStatusCode.OK, Servers.Guest)
+            .On("POST", "/identity/logout", HttpStatusCode.NoContent), secrets: secrets);
+        secrets.Write(Refresh, "refresh-1");
+        google.On("POST", "/revoke", HttpStatusCode.OK);
+        session.Connection.Cookies.Add(Origin, new Cookie(".AspNetCore.Cookies", "session-1", "/", Origin.Host));
+        await session.CheckAsync(CancellationToken.None);
+        Assert.NotNull(session.Person);
+
+        var problem = await session.SignOutAsync(CancellationToken.None);
+
+        Assert.Equal("Signed out, but the sign-in couldn't be removed from this computer: The file is in use.", problem);
+        Assert.Equal("token=refresh-1", google.Bodies.Single());
+        Assert.Null(secrets.Read(Refresh));
+        Assert.False(session.Connection.HasSession);
+        Assert.Null(session.Person);
+        Assert.Equal(SessionState.SignInNeeded, session.LastState);
+    }
+
+    [Fact]
+    public async Task SigningOutSaysWhenTheRefreshTokenCantBeRemoved()
+    {
+        var (session, _, _, _) = Make(s => s.On("POST", "/identity/logout", HttpStatusCode.NoContent), secrets: new FailingSecretStore());
+
+        var problem = await session.SignOutAsync(CancellationToken.None);
+
+        Assert.Equal("Signed out, but the sign-in couldn't be removed from this computer: The disk is read-only.", problem);
+        Assert.Equal(SessionState.SignInNeeded, session.LastState);
     }
 
     [Fact]
@@ -227,6 +261,26 @@ public sealed class SessionFailureTests
         using var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
         probe.Start();
         return ((IPEndPoint)probe.LocalEndpoint).Port;
+    }
+
+    /// <summary>Keeps everything, but can't remove the kept cookies.</summary>
+    private sealed class CookiesStuckStore : ISecretStore
+    {
+        private readonly MemorySecretStore _inner = new();
+
+        public string? Read(string name) => _inner.Read(name);
+
+        public void Write(string name, string value) => _inner.Write(name, value);
+
+        public void Delete(string name)
+        {
+            if (name.StartsWith("cookies:", StringComparison.Ordinal))
+            {
+                throw new IOException("The file is in use.");
+            }
+
+            _inner.Delete(name);
+        }
     }
 
     private sealed class FailingSecretStore : ISecretStore

@@ -58,6 +58,100 @@ public sealed class ConnectionTests
         Assert.False(again.HasSession);
     }
 
+    private static readonly Uri Subdomain = new("https://other.server.example.test/");
+
+    [Fact]
+    public async Task AHostOnlyCookieStaysHostOnlyOnceRestored()
+    {
+        var secrets = new MemorySecretStore();
+        var server = new FakeServer().On("POST", "/identity/session", HttpStatusCode.NoContent, null,
+            ("Set-Cookie", ".AspNetCore.Cookies=session-1; path=/; secure; httponly"));
+        using (var first = new CookieConnection(Origin, secrets, server))
+        {
+            using var _ = await first.Http.PostAsync("identity/session", new StringContent("{}"), CancellationToken.None);
+            // A cookie the server shares with its subdomains keeps that scope too.
+            first.Cookies.SetCookies(Origin, ".Shared=1; path=/; domain=server.example.test");
+            Assert.Null(first.Save());
+        }
+
+        using var second = new CookieConnection(Origin, secrets, new FakeServer());
+
+        Assert.Contains(".AspNetCore.Cookies=session-1", second.Cookies.GetCookieHeader(Origin));
+        Assert.Equal(".Shared=1", second.Cookies.GetCookieHeader(Subdomain));
+    }
+
+    [Fact]
+    public void ACopyKeptBeforeHostOnlyWasRecordedComesBackHostOnly()
+    {
+        var secrets = new MemorySecretStore();
+        secrets.Write("cookies:https://server.example.test", """
+            [{"name":".AspNetCore.Cookies","value":"session-1","path":"/","domain":"server.example.test","secure":true,"httpOnly":true,"expiresUtc":null}]
+            """);
+
+        using var connection = new CookieConnection(Origin, secrets, new FakeServer());
+
+        Assert.True(connection.HasSession);
+        Assert.Equal("", connection.Cookies.GetCookieHeader(Subdomain));
+    }
+
+    [Fact]
+    public async Task ASessionCookieOnAPathIsKeptRestoredAndForgotten()
+    {
+        var secrets = new MemorySecretStore();
+        var server = new FakeServer()
+            .On("POST", "/api/session", HttpStatusCode.NoContent, null, ("Set-Cookie", ".AspNetCore.Cookies=session-1; path=/api"))
+            .On("GET", "/api/me", HttpStatusCode.OK, Servers.Owner);
+        using (var first = new CookieConnection(Origin, secrets, server))
+        {
+            using var _ = await first.Http.PostAsync("api/session", new StringContent("{}"), CancellationToken.None);
+            Assert.True(first.HasSession);
+            Assert.Null(first.Save());
+        }
+
+        using var second = new CookieConnection(Origin, secrets, server);
+        Assert.True(second.HasSession);
+        using (var _ = await second.Http.GetAsync("api/me", CancellationToken.None))
+        {
+            Assert.Contains(".AspNetCore.Cookies=session-1", server.Sent.Last().Headers.GetValues("Cookie").Single());
+        }
+
+        second.Forget();
+
+        Assert.False(second.HasSession);
+        Assert.Equal("", second.Cookies.GetCookieHeader(new Uri(Origin, "api/me")));
+        using var third = new CookieConnection(Origin, secrets, new FakeServer());
+        Assert.False(third.HasSession);
+    }
+
+    [Fact]
+    public void ADamagedCopyThatCantBeRemovedStillOpensSignedOut()
+    {
+        using var connection = new CookieConnection(Origin, new UndeletableStore("not json"), new FakeServer());
+
+        Assert.False(connection.HasSession);
+    }
+
+    [Fact]
+    public void ForgettingWhenTheCopyCantBeRemovedStillDropsTheSessionAndSaysSo()
+    {
+        var secrets = new UndeletableStore(null);
+        using var connection = new CookieConnection(Origin, secrets, new FakeServer());
+        connection.Cookies.Add(Origin, new Cookie(".AspNetCore.Cookies", "session-1", "/", Origin.Host));
+
+        Assert.Throws<IOException>(connection.Forget);
+        Assert.False(connection.HasSession);
+    }
+
+    /// <summary>Reads back what it was given; can't remove anything.</summary>
+    private sealed class UndeletableStore(string? kept) : ISecretStore
+    {
+        public string? Read(string name) => kept;
+
+        public void Write(string name, string value) => kept = value;
+
+        public void Delete(string name) => throw new IOException("The file is in use.");
+    }
+
     [Fact]
     public async Task ACallersOwnRequestedWithIsNotSentTwice()
     {

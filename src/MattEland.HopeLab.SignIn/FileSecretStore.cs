@@ -88,13 +88,18 @@ public sealed class FileSecretStore : ISecretStore
         }
     }
 
+    /// <summary>
+    /// Removes the file kept under <paramref name="name"/>; nothing kept is not an error. A file that is there and
+    /// can't be removed throws (<see cref="IOException"/> or <see cref="UnauthorizedAccessException"/>), so a
+    /// sign-out can say the sign-in is still on this computer.
+    /// </summary>
     public void Delete(string name)
     {
         try
         {
             File.Delete(PathFor(name));
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (DirectoryNotFoundException)
         {
         }
     }

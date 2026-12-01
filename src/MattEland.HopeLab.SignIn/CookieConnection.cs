@@ -66,11 +66,43 @@ public sealed class CookieConnection : IDisposable, ISessionKeeper
         Timeout = TimeSpan.FromSeconds(30),
     };
 
-    /// <summary>The cookies a web view needs to be this session.</summary>
-    public IReadOnlyList<Cookie> SessionCookies() => Cookies.GetCookies(Origin).Cast<Cookie>().ToList();
+    /// <summary>
+    /// The cookies a web view needs to be this session: every cookie this server's host is sent, whatever its path,
+    /// not only those for the root.
+    /// </summary>
+    public IReadOnlyList<Cookie> SessionCookies() => Cookies.GetAllCookies().Where(AppliesToOrigin).ToList();
 
     /// <summary>Whether a session cookie is held; says nothing about whether the server still honours it.</summary>
-    public bool HasSession => SessionCookies().Any(c => c.Name.StartsWith(SessionCookiePrefix, StringComparison.Ordinal));
+    public bool HasSession => SessionCookies().Any(c => !c.Expired && c.Name.StartsWith(SessionCookiePrefix, StringComparison.Ordinal));
+
+    private bool AppliesToOrigin(Cookie cookie)
+    {
+        if (cookie.Secure && Origin.Scheme != Uri.UriSchemeHttps)
+        {
+            return false;
+        }
+
+        var host = Origin.Host;
+        var domain = cookie.Domain.TrimStart('.');
+        return host.Equals(domain, StringComparison.OrdinalIgnoreCase)
+               || host.EndsWith("." + domain, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // CookieContainer doesn't say whether a cookie was set without a Domain attribute, so ask it whether a
+    // subdomain of this host would be sent the cookie: only one with a Domain attribute is.
+    private bool IsHostOnly(Cookie cookie)
+    {
+        try
+        {
+            var probe = new UriBuilder(Origin) { Host = "host-only-probe." + Origin.Host, Path = cookie.Path }.Uri;
+            return !Cookies.GetCookies(probe).Cast<Cookie>()
+                .Any(c => c.Name == cookie.Name && c.Path == cookie.Path && c.Domain == cookie.Domain);
+        }
+        catch (UriFormatException)
+        {
+            return true;
+        }
+    }
 
     /// <summary>Keeps the cookies for next time. Returns why it couldn't, or null.</summary>
     public string? Save()
@@ -88,7 +120,7 @@ public sealed class CookieConnection : IDisposable, ISessionKeeper
             var stored = SessionCookies()
                 .Where(c => !c.Expired)
                 .Select(c => new StoredCookie(c.Name, c.Value, c.Path, c.Domain, c.Secure, c.HttpOnly,
-                    c.Expires == DateTime.MinValue ? null : c.Expires.ToUniversalTime()))
+                    c.Expires == DateTime.MinValue ? null : c.Expires.ToUniversalTime(), IsHostOnly(c)))
                 .ToList();
             _secrets.Write(SecretName, JsonSerializer.Serialize(stored, SignInJson.Default.ListStoredCookie));
             return null;
@@ -99,7 +131,10 @@ public sealed class CookieConnection : IDisposable, ISessionKeeper
         }
     }
 
-    /// <summary>Drops the session here: the cookies in memory and the kept copy.</summary>
+    /// <summary>
+    /// Drops the session here: the cookies in memory and the kept copy. The cookies in memory are always dropped;
+    /// if the kept copy can't be removed, the store's exception is thrown after that.
+    /// </summary>
     public void Forget()
     {
         lock (_gate)
@@ -166,18 +201,31 @@ public sealed class CookieConnection : IDisposable, ISessionKeeper
                     continue;
                 }
 
-                Cookies.Add(Origin, new Cookie(c.Name, c.Value, c.Path, c.Domain)
-                {
-                    Secure = c.Secure,
-                    HttpOnly = c.HttpOnly,
-                    Expires = c.ExpiresUtc ?? DateTime.MinValue,
-                });
+                // A host-only cookie is added without a domain, so the container scopes it to this host as the
+                // server set it; naming the domain would widen it to every subdomain. A copy kept before HostOnly
+                // was recorded is host-only when its domain is this host, as a cookie the server set without a
+                // Domain attribute always is.
+                var hostOnly = c.HostOnly ?? (!c.Domain.StartsWith('.')
+                                              && c.Domain.Equals(Origin.Host, StringComparison.OrdinalIgnoreCase));
+                var cookie = hostOnly ? new Cookie(c.Name, c.Value, c.Path) : new Cookie(c.Name, c.Value, c.Path, c.Domain);
+                cookie.Secure = c.Secure;
+                cookie.HttpOnly = c.HttpOnly;
+                cookie.Expires = c.ExpiresUtc ?? DateTime.MinValue;
+                Cookies.Add(new Uri(Origin, c.Path), cookie);
             }
         }
-        catch (Exception e) when (e is JsonException or CookieException)
+        catch (Exception e) when (e is JsonException or CookieException or UriFormatException)
         {
-            // A kept copy from an older build, or a damaged one: sign in again rather than fail.
-            _secrets.Delete(SecretName);
+            // A kept copy from an older build, or a damaged one: sign in again rather than fail. Removing it is
+            // best-effort, so a store that can't delete it leaves the connection signed out, not unconstructed.
+            try
+            {
+                _secrets.Delete(SecretName);
+            }
+            catch (Exception deleteFailure) when (deleteFailure is IOException or UnauthorizedAccessException
+                                                       or System.Security.Cryptography.CryptographicException)
+            {
+            }
         }
     }
 }
