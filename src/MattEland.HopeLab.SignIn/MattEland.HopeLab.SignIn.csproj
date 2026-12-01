@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- AOT-safe (source-generated JSON, no reflection), like Common: no UI. Its one platform call is DPAPI, on Windows only. -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <Description>Signing a desktop app in to a server that keeps its session in a cookie: Google's sign-in for installed apps (system browser, loopback redirect, PKCE), a cookie connection kept in the app's secret store between runs, and the session check that renews with a kept refresh token before asking for the browser. The app supplies the server's name, its identity routes and its secret store.</Description>
+    <PackageTags>$(PackageTags);oauth;google;sign-in</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MattEland.HopeLab.Tests" />
+  </ItemGroup>
+</Project>

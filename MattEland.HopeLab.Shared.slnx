@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/MattEland.HopeLab.Common/MattEland.HopeLab.Common.csproj" />
     <Project Path="src/MattEland.HopeLab.Git/MattEland.HopeLab.Git.csproj" />
+    <Project Path="src/MattEland.HopeLab.SignIn/MattEland.HopeLab.SignIn.csproj" />
     <Project Path="src/MattEland.HopeLab.Updates/MattEland.HopeLab.Updates.csproj" />
     <Project Path="src/MattEland.HopeLab.Updates.ReactiveUI/MattEland.HopeLab.Updates.ReactiveUI.csproj" />
     <Project Path="src/MattEland.HopeLab.Themes.Tokens/MattEland.HopeLab.Themes.Tokens.csproj" />
