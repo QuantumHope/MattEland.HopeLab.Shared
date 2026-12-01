@@ -109,6 +109,12 @@ public sealed class DesktopSession(
         }
 
         connection.Forget();
+        if (ReadRefreshToken() is { } refresh)
+        {
+            // Signed out here means signed out at Google too, so a copied secrets file can't sign back in.
+            await google.RevokeAsync(refresh, cancellationToken).ConfigureAwait(false);
+        }
+
         ForgetRefreshToken();
         Identity = null;
         Person = null;
@@ -246,6 +252,13 @@ public sealed class DesktopSession(
         }
 
         var after = await ReadIdentityAsync(cancellationToken).ConfigureAwait(false);
+        if (after.State == SessionState.SignInNeeded)
+        {
+            // The server took the token but its cookie didn't come back: say so rather than return to a silent
+            // sign-in screen.
+            after = after with { Problem = $"{options.ServerName} accepted the sign-in but didn't keep the session. Try again, and if it happens again, check the server's cookie settings." };
+        }
+
         return notice is null ? after : after with { Notice = notice };
     }
 
@@ -286,6 +299,18 @@ public sealed class DesktopSession(
         }
 
         return problem;
+    }
+
+    private string? ReadRefreshToken()
+    {
+        try
+        {
+            return secrets.Read(RefreshSecret) is { Length: > 0 } token ? token : null;
+        }
+        catch (Exception e) when (IsStoreFailure(e))
+        {
+            return null;
+        }
     }
 
     private void ForgetRefreshToken()

@@ -57,19 +57,35 @@ public sealed class FileSecretStore : ISecretStore
         }
 
         var path = PathFor(name);
-        var temp = path + ".tmp";
+        // A temp file of this write's own, so two writes at once never share one.
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         var options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write };
         if (!OperatingSystem.IsWindows())
         {
             options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
         }
 
-        using (var stream = new FileStream(temp, options))
+        try
         {
-            stream.Write(_protector.Protect(Encoding.UTF8.GetBytes(value)));
-        }
+            using (var stream = new FileStream(temp, options))
+            {
+                stream.Write(_protector.Protect(Encoding.UTF8.GetBytes(value)));
+            }
 
-        File.Move(temp, path, overwrite: true);
+            File.Move(temp, path, overwrite: true);
+        }
+        catch
+        {
+            try
+            {
+                File.Delete(temp);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+            }
+
+            throw;
+        }
     }
 
     public void Delete(string name)

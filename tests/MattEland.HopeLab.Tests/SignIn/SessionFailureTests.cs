@@ -151,6 +151,47 @@ public sealed class SessionFailureTests
     }
 
     [Fact]
+    public async Task AnAcceptedSignInWhoseCookieDidntComeBackIsSaid()
+    {
+        using var browser = new HttpClient();
+        var (session, _, google, _) = Make(s => s
+            .On("GET", "/identity/desktop-sign-in", HttpStatusCode.OK, Servers.DesktopClient)
+            .On("POST", "/identity/session", HttpStatusCode.NoContent)
+            .On("GET", "/identity/me", HttpStatusCode.Unauthorized),
+            browser: BrowserThatSignsIn(browser));
+        google.On("POST", "/token", HttpStatusCode.OK, """{"id_token":"id-1"}""");
+
+        var check = await session.SignInAsync(CancellationToken.None);
+
+        Assert.Equal(SessionState.SignInNeeded, check.State);
+        Assert.StartsWith("Example accepted the sign-in but didn't keep the session.", check.Problem);
+    }
+
+    [Fact]
+    public async Task SigningOutRevokesTheRefreshTokenAtGoogle()
+    {
+        var (session, _, google, secrets) = Make(s => s.On("POST", "/identity/logout", HttpStatusCode.NoContent));
+        secrets.Write(Refresh, "refresh-1");
+        google.On("POST", "/revoke", HttpStatusCode.OK);
+
+        await session.SignOutAsync(CancellationToken.None);
+
+        Assert.Equal("token=refresh-1", google.Bodies.Single());
+        Assert.Null(secrets.Read(Refresh));
+    }
+
+    [Fact]
+    public async Task SigningOutWithGoogleOutOfReachStillSignsOut()
+    {
+        var (session, _, _, secrets) = Make(s => s.On("POST", "/identity/logout", HttpStatusCode.NoContent), google: new NoServer());
+        secrets.Write(Refresh, "refresh-1");
+
+        await session.SignOutAsync(CancellationToken.None);
+
+        Assert.Null(secrets.Read(Refresh));
+    }
+
+    [Fact]
     public async Task ARenewedCookieIsKeptForNextTime()
     {
         var secrets = new MemorySecretStore();

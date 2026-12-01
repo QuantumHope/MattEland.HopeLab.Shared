@@ -69,6 +69,50 @@ public sealed class DesktopSignInTests
         Assert.Equal("Google asked for a fresh sign-in.", e.Message);
     }
 
+    [Theory]
+    [InlineData("invalid_client")]
+    [InlineData("unauthorized_client")]
+    public async Task ARefreshForAReplacedDesktopClientAsksForAFreshSignIn(string error)
+    {
+        var google = new FakeServer().On("POST", "/token", HttpStatusCode.Unauthorized, $$"""{"error":"{{error}}"}""");
+        var signIn = new GoogleDesktopSignIn(new HttpClient(google), _ => Task.CompletedTask, "Example");
+
+        var e = await Assert.ThrowsAsync<GoogleSignInException>(() =>
+            signIn.RefreshAsync("desktop-client", "secret", "refresh-1", CancellationToken.None));
+        Assert.True(e.FreshSignInNeeded);
+    }
+
+    [Fact]
+    public async Task CancellingWhileTheBrowserIsOpenIsACancelNotAFailedSignIn()
+    {
+        var signIn = new GoogleDesktopSignIn(new HttpClient(new FakeServer()), _ => Task.CompletedTask, "Example");
+        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            signIn.SignInAsync("desktop-client", null, cancel.Token));
+    }
+
+    [Fact]
+    public async Task ATabClosedBeforeItsPageArrivesStillSignsIn()
+    {
+        var google = new FakeServer().On("POST", "/token", HttpStatusCode.OK, """{"id_token":"id-1"}""");
+        var signIn = new GoogleDesktopSignIn(new HttpClient(google), async authorize =>
+        {
+            // A raw socket that sends Google's answer and hangs up without reading the page.
+            var query = HttpUtility.ParseQueryString(authorize.Query);
+            var back = new Uri(query["redirect_uri"]!);
+            using var socket = new System.Net.Sockets.TcpClient();
+            await socket.ConnectAsync(back.Host, back.Port);
+            var line = $"GET /?code=code-1&state={Uri.EscapeDataString(query["state"]!)} HTTP/1.1\r\nHost: {back.Authority}\r\n\r\n";
+            await socket.GetStream().WriteAsync(System.Text.Encoding.ASCII.GetBytes(line));
+            socket.Client.LingerState = new System.Net.Sockets.LingerOption(true, 0);
+        }, "Example");
+
+        var tokens = await signIn.SignInAsync("desktop-client", null, CancellationToken.None);
+
+        Assert.Equal("id-1", tokens.IdToken);
+    }
+
     /// <summary>
     /// The whole loopback round trip: the "browser" here is a request to the redirect the app opened,
     /// carrying the code and state Google would send back.

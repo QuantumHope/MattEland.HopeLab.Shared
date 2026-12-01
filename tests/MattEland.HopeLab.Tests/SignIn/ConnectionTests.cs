@@ -59,6 +59,69 @@ public sealed class ConnectionTests
     }
 
     [Fact]
+    public async Task ACallersOwnRequestedWithIsNotSentTwice()
+    {
+        var server = new FakeServer().On("GET", "/identity/me", HttpStatusCode.OK, Servers.Owner);
+        using var connection = new CookieConnection(Origin, new MemorySecretStore(), server);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "identity/me");
+        request.Headers.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
+
+        using var _ = await connection.Http.SendAsync(request, CancellationToken.None);
+
+        Assert.Equal("XMLHttpRequest", server.Sent.Single().Headers.GetValues("X-Requested-With").Single());
+    }
+
+    [Fact]
+    public async Task AResponseThatLandsAfterSignOutDoesNotBringTheSessionBack()
+    {
+        var secrets = new MemorySecretStore();
+        var server = new FakeServer()
+            .On("GET", "/v1/projects", HttpStatusCode.OK, "[]", ("Set-Cookie", ".AspNetCore.Cookies=renewed; path=/"));
+        using var connection = new CookieConnection(Origin, secrets, server);
+        connection.Cookies.Add(Origin, new Cookie(".AspNetCore.Cookies", "session-1", "/", Origin.Host));
+        connection.Save();
+
+        server.Gate = new TaskCompletionSource();
+        var inFlight = connection.Http.GetAsync("v1/projects", CancellationToken.None);
+        while (server.Sent.Count == 0) await Task.Delay(5);
+        connection.Forget();
+        server.Gate.SetResult();
+        using var _ = await inFlight;
+
+        Assert.False(connection.HasSession);
+        using var reopened = new CookieConnection(Origin, secrets, new FakeServer());
+        Assert.False(reopened.HasSession);
+    }
+
+    [Fact]
+    public async Task RenewalsAtOnceKeepOneWholeCopy()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"hopelab-secrets-{Guid.NewGuid():N}");
+        try
+        {
+            var secrets = new FileSecretStore(folder, "Example secrets");
+            var count = 0;
+            var server = new FakeServer().On("GET", "/v1/projects",
+                _ => FakeServer.Respond(HttpStatusCode.OK, "[]",
+                    ("Set-Cookie", $".AspNetCore.Cookies=renewed-{Interlocked.Increment(ref count)}; path=/")));
+            using var connection = new CookieConnection(Origin, secrets, server);
+
+            await Task.WhenAll(Enumerable.Range(0, 40).Select(async _ =>
+            {
+                using var response = await connection.Http.GetAsync("v1/projects", CancellationToken.None);
+            }));
+
+            using var reopened = new CookieConnection(Origin, secrets, new FakeServer());
+            Assert.StartsWith("renewed-", reopened.SessionCookies().Single(c => c.Name == ".AspNetCore.Cookies").Value);
+            Assert.DoesNotContain(Directory.GetFiles(folder), f => f.EndsWith(".tmp", StringComparison.Ordinal));
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
     public void ADamagedKeptCopyMeansSigningInAgain()
     {
         var secrets = new MemorySecretStore();

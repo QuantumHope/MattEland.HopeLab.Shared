@@ -19,6 +19,7 @@ public sealed class GoogleDesktopSignIn(HttpClient http, Func<Uri, Task> openBro
 {
     public static readonly Uri AuthorizeEndpoint = new("https://accounts.google.com/o/oauth2/v2/auth");
     public static readonly Uri TokenEndpoint = new("https://oauth2.googleapis.com/token");
+    public static readonly Uri RevokeEndpoint = new("https://oauth2.googleapis.com/revoke");
 
     /// <summary>How long the browser has to come back before the sign-in is given up.</summary>
     public static readonly TimeSpan Wait = TimeSpan.FromMinutes(5);
@@ -71,7 +72,7 @@ public sealed class GoogleDesktopSignIn(HttpClient http, Func<Uri, Task> openBro
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(Wait);
-        var code = await ReceiveCodeAsync(listener, state, timeout.Token).ConfigureAwait(false);
+        var code = await ReceiveCodeAsync(listener, state, timeout.Token, cancellationToken).ConfigureAwait(false);
 
         return await ExchangeAsync(new Dictionary<string, string>
         {
@@ -91,6 +92,22 @@ public sealed class GoogleDesktopSignIn(HttpClient http, Func<Uri, Task> openBro
             ["grant_type"] = "refresh_token",
             ["refresh_token"] = refreshToken,
         }, clientSecret, cancellationToken);
+
+    /// <summary>
+    /// Tells Google a kept refresh token is no longer wanted. Best effort: a token Google never hears about is still
+    /// gone from this computer, so nothing but the caller's own cancellation comes out of here.
+    /// </summary>
+    public async Task RevokeAsync(string token, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await http.PostAsync(RevokeEndpoint,
+                new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = token }), cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+        }
+    }
 
     private async Task<GoogleTokens> ExchangeAsync(Dictionary<string, string> form, string? clientSecret, CancellationToken cancellationToken)
     {
@@ -127,19 +144,24 @@ public sealed class GoogleDesktopSignIn(HttpClient http, Func<Uri, Task> openBro
 
             if (!response.IsSuccessStatusCode || body is null)
             {
-                // invalid_grant on a refresh means the owner revoked access or the token aged out;
-                // either way the browser is the way back in, and the caller knows to open it.
+                // invalid_grant on a refresh means the owner revoked access or the token aged out; invalid_client
+                // and unauthorized_client mean the desktop client the token belongs to was replaced or deleted. In
+                // every case a kept refresh token will never work again, the browser is the way back in, and the
+                // caller knows to open it.
                 var invalidGrant = body?.Error == "invalid_grant";
+                var freshSignIn = invalidGrant || body?.Error is "invalid_client" or "unauthorized_client";
                 throw new GoogleSignInException(
                     invalidGrant ? "Google asked for a fresh sign-in." : "Google didn't accept the sign-in.",
-                    freshSignInNeeded: invalidGrant);
+                    freshSignInNeeded: freshSignIn);
             }
 
             return new GoogleTokens(body.IdToken, body.RefreshToken);
         }
     }
 
-    private async Task<string> ReceiveCodeAsync(HttpListener listener, string state, CancellationToken cancellationToken)
+    /// <param name="cancellationToken">The wait: the caller's token, with <see cref="Wait"/> on it.</param>
+    /// <param name="callerToken">The caller's own token, so their cancel comes back as one rather than as a failure.</param>
+    private async Task<string> ReceiveCodeAsync(HttpListener listener, string state, CancellationToken cancellationToken, CancellationToken callerToken)
     {
         await using var _ = cancellationToken.Register(listener.Stop);
         while (true)
@@ -151,6 +173,7 @@ public sealed class GoogleDesktopSignIn(HttpClient http, Func<Uri, Task> openBro
             }
             catch (Exception e) when (e is HttpListenerException or ObjectDisposedException or InvalidOperationException)
             {
+                callerToken.ThrowIfCancellationRequested();
                 throw new GoogleSignInException(cancellationToken.IsCancellationRequested
                     ? "The sign-in wasn't finished in the browser."
                     : $"{appName} stopped listening for Google's answer.", e);
@@ -190,14 +213,25 @@ public sealed class GoogleDesktopSignIn(HttpClient http, Func<Uri, Task> openBro
         }
     }
 
+    /// <summary>
+    /// Writes the tab's page. A tab closed before the page arrives is not a failed sign-in: Google's answer is already
+    /// in hand, so a write that fails is let go.
+    /// </summary>
     private static async Task Respond(HttpListenerContext context, HttpStatusCode status, string page)
     {
         var bytes = Encoding.UTF8.GetBytes(page);
-        context.Response.StatusCode = (int)status;
-        context.Response.ContentType = "text/html; charset=utf-8";
-        context.Response.ContentLength64 = bytes.Length;
-        await context.Response.OutputStream.WriteAsync(bytes).ConfigureAwait(false);
-        context.Response.Close();
+        try
+        {
+            context.Response.StatusCode = (int)status;
+            context.Response.ContentType = "text/html; charset=utf-8";
+            context.Response.ContentLength64 = bytes.Length;
+            await context.Response.OutputStream.WriteAsync(bytes).ConfigureAwait(false);
+            context.Response.Close();
+        }
+        catch (Exception e) when (e is HttpListenerException or IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            context.Response.Abort();
+        }
     }
 
     /// <summary>

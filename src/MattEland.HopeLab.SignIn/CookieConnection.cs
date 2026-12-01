@@ -11,13 +11,18 @@ namespace MattEland.HopeLab.SignIn;
 /// indistinguishable from a browser to every policy on the server. It is kept in the app's <see cref="ISecretStore"/>
 /// between runs, keyed by origin, and can be copied into a web view (<see cref="SessionCookies"/>).
 /// </summary>
-public sealed class CookieConnection : IDisposable
+public sealed class CookieConnection : IDisposable, ISessionKeeper
 {
     /// <summary>The name ASP.NET Core's cookie scheme writes by default (chunked cookies add a suffix).</summary>
     public const string AspNetCoreSessionCookie = ".AspNetCore.Cookies";
 
     private readonly ISecretStore _secrets;
     private readonly CookieSessionHandler _handler;
+
+    // Saves, sign-outs and session cookies arriving on responses take turns: parallel renewals would otherwise write
+    // the kept copy at once, and a response that lands after sign-out would put the session back.
+    private readonly Lock _gate = new();
+    private long _generation;
 
     /// <param name="origin">The server, scheme and authority; <see cref="Http"/> is based here.</param>
     /// <param name="secrets">Where the cookies are kept between runs.</param>
@@ -38,7 +43,7 @@ public sealed class CookieConnection : IDisposable
             UseCookies = false,
             AllowAutoRedirect = false,
         };
-        _handler = new CookieSessionHandler(Cookies, sessionCookiePrefix, inner, () => _ = Save());
+        _handler = new CookieSessionHandler(Cookies, sessionCookiePrefix, inner, () => _ = Save(), this);
         Http = CreateClient(origin);
     }
 
@@ -70,6 +75,14 @@ public sealed class CookieConnection : IDisposable
     /// <summary>Keeps the cookies for next time. Returns why it couldn't, or null.</summary>
     public string? Save()
     {
+        lock (_gate)
+        {
+            return SaveLocked();
+        }
+    }
+
+    private string? SaveLocked()
+    {
         try
         {
             var stored = SessionCookies()
@@ -89,12 +102,41 @@ public sealed class CookieConnection : IDisposable
     /// <summary>Drops the session here: the cookies in memory and the kept copy.</summary>
     public void Forget()
     {
-        foreach (var cookie in SessionCookies())
+        lock (_gate)
         {
-            cookie.Expired = true;
-        }
+            _generation++;
+            foreach (var cookie in SessionCookies())
+            {
+                cookie.Expired = true;
+            }
 
-        _secrets.Delete(SecretName);
+            _secrets.Delete(SecretName);
+        }
+    }
+
+    long ISessionKeeper.Generation
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _generation;
+            }
+        }
+    }
+
+    bool ISessionKeeper.TakeSessionCookie(long generation, Action take)
+    {
+        lock (_gate)
+        {
+            if (generation != _generation)
+            {
+                return false;
+            }
+
+            take();
+            return true;
+        }
     }
 
     public void Dispose()

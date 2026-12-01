@@ -17,11 +17,11 @@ public interface ISecretStore
 /// <summary>For tests, and for an app that keeps nothing between runs.</summary>
 public sealed class MemorySecretStore : ISecretStore
 {
-    private readonly Dictionary<string, string> _values = new(StringComparer.Ordinal);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _values = new(StringComparer.Ordinal);
 
     public string? Read(string name) => _values.GetValueOrDefault(name);
 
     public void Write(string name, string value) => _values[name] = value;
 
-    public void Delete(string name) => _values.Remove(name);
+    public void Delete(string name) => _values.TryRemove(name, out _);
 }

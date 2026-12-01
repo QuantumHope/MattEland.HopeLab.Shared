@@ -16,13 +16,21 @@ namespace MattEland.HopeLab.SignIn;
 /// into a web view, and so a redirect is never followed with the session on it.</item>
 /// </list>
 /// </summary>
+/// <param name="session">
+/// When set, the connection that owns the session: a session cookie arriving on a response is taken only if the
+/// session hasn't been forgotten since the request went out, and is kept for next time by it.
+/// </param>
 public sealed class CookieSessionHandler(
-    CookieContainer cookies, string sessionCookiePrefix, HttpMessageHandler inner, Action? sessionCookieChanged = null)
+    CookieContainer cookies, string sessionCookiePrefix, HttpMessageHandler inner, Action? sessionCookieChanged = null,
+    ISessionKeeper? session = null)
     : DelegatingHandler(inner)
 {
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        request.Headers.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
+        if (!request.Headers.Contains("X-Requested-With"))
+        {
+            request.Headers.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
+        }
         if (request.Headers.Accept.Count == 0)
         {
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
@@ -34,17 +42,31 @@ public sealed class CookieSessionHandler(
             request.Headers.TryAddWithoutValidation("Cookie", header);
         }
 
+        var generation = session?.Generation ?? 0;
         var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
 
         if (request.RequestUri is { } sent && response.Headers.TryGetValues("Set-Cookie", out var setCookies))
         {
-            var session = false;
+            var renewed = false;
             foreach (var setCookie in setCookies)
             {
+                var isSession = setCookie.StartsWith(sessionCookiePrefix, StringComparison.Ordinal);
                 try
                 {
-                    cookies.SetCookies(sent, setCookie);
-                    session |= setCookie.StartsWith(sessionCookiePrefix, StringComparison.Ordinal);
+                    if (!isSession)
+                    {
+                        cookies.SetCookies(sent, setCookie);
+                    }
+                    else if (session is null)
+                    {
+                        cookies.SetCookies(sent, setCookie);
+                        renewed = true;
+                    }
+                    else
+                    {
+                        // A response to a request sent before sign-out must not bring the session back.
+                        renewed |= session.TakeSessionCookie(generation, () => cookies.SetCookies(sent, setCookie));
+                    }
                 }
                 catch (CookieException)
                 {
@@ -53,13 +75,33 @@ public sealed class CookieSessionHandler(
             }
 
             // A sliding cookie is reissued as the session is used. Keeping the renewal means the kept copy lasts as
-            // long as a browser's would, not a fixed term from the first sign-in.
-            if (session)
+            // long as a browser's would, not a fixed term from the first sign-in. A kept copy that can't be written
+            // is not a failed call.
+            if (renewed)
             {
-                sessionCookieChanged?.Invoke();
+                try
+                {
+                    sessionCookieChanged?.Invoke();
+                }
+                catch (Exception)
+                {
+                }
             }
         }
 
         return response;
     }
+}
+
+/// <summary>The owner of a session cookie, as <see cref="CookieSessionHandler"/> sees it.</summary>
+public interface ISessionKeeper
+{
+    /// <summary>Goes up each time the session is forgotten.</summary>
+    long Generation { get; }
+
+    /// <summary>
+    /// Runs <paramref name="take"/> if the session hasn't been forgotten since <paramref name="generation"/>, and says
+    /// whether it did.
+    /// </summary>
+    bool TakeSessionCookie(long generation, Action take);
 }
